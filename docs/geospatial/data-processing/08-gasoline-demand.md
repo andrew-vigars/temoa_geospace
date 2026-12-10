@@ -99,7 +99,12 @@ necessarily increase the number of demand-bearing cells or add local road access
 ### D3. Mapping to the grid (`run_gasoline_basemap_build`)
 
 1. **Region province** (`assign_basemap_region_provinces`): each cell takes the province containing its **centroid**
-   (`intersects`).
+   (`intersects`). If the centroid is outside the province boundaries (for example, over water in a road-retained
+   cell), use the province with the largest positive cell overlap in EPSG:3347; ties use province-code order.
+   For a bridge-retained cell with no land overlap, use `retention_road_province`
+   from the basemap's NRN evidence. Other unresolved cells fail validation.
+   The output records `province_assignment_method` as `centroid`,
+   `largest_land_overlap`, or `nrn_road_province`.
 2. **Hub to cell** (`map_proxy_demand_to_regions`): each hub goes to the cell **in its own province** that contains it, otherwise to the
    nearest same-province cell. Mapping method and distance are recorded.
 3. **Aggregate** per cell: proxy count, assigned population, litres, tonnes. Cells without hubs get 0.
@@ -125,7 +130,7 @@ Gold joins the regional demand one-to-one on region and writes one `Demand` row 
 | 6 | The anchor registry is partly **map-inferred**. | `map_inferred` rows should not be read as physical terminals. Labels are preserved downstream. **[cite-data]** |
 | 7 | Population is 2021, fuel sales are for `sales_year`, and the model period is 2025–2050. | No demand growth, decline, or electrification is applied. The only allowed projection is constant. **[cite-method]** |
 | 8 | Gasoline density is a single constant, 0.00074 t/L. | Typical-value assumption, about 740 kg/m³. **[cite-data]** |
-| 9 | Province of a basemap cell is set by its centroid. | A border cell may be assigned to the "wrong" province for hub mapping. |
+| 9 | Province of a basemap cell is set by its centroid, then largest land overlap, then NRN jurisdiction for water-only road-retained cells. | A border or bridge cell still represents only one province for hub mapping. |
 
 ## 8.7 Validation
 

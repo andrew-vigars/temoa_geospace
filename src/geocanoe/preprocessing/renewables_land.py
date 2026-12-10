@@ -214,6 +214,9 @@ def eligible_weights(cutout, regions, excluder, batch_size, checkpoint=None):
         else:
             rows = []
             for region, geometry in zip(batch.region, batch.geometry):
+                if geometry.is_empty or geometry.area == 0:
+                    rows.append(sparse.csr_matrix((1, len(grid))))
+                    continue
                 # Expand only the mask envelope so partial boundary pixels whose
                 # centres lie outside the production polygon are retained.
                 envelope = gpd.GeoSeries(
@@ -332,6 +335,10 @@ def shared_eligible_weights(
             else:
                 rows = {tech: [] for tech in TECHS}
                 for region, geometry in zip(batch.region, batch.geometry):
+                    if geometry.is_empty or geometry.area == 0:
+                        for tech in TECHS:
+                            rows[tech].append(sparse.csr_matrix((1, len(grid))))
+                        continue
                     envelope = gpd.GeoSeries(
                         [geometry.buffer(2 * excluder.res)], crs=excluder.crs
                     )
@@ -483,7 +490,9 @@ def build_land_weights(cutout, regions, settings, root, output, source_record):
                 "Eligible area exceeds production area beyond raster tolerance."
             )
         audit[f"{technology}_eligible_km2"] = area
-        audit[f"{technology}_eligible_fraction"] = np.minimum(area / total, 1)
+        audit[f"{technology}_eligible_fraction"] = np.minimum(
+            np.divide(area, total, out=np.zeros_like(area), where=total > 0), 1
+        )
         for region, value in zip(regions.region, area):
             rows.append(
                 dict(
@@ -506,10 +515,12 @@ def build_land_weights(cutout, regions, settings, root, output, source_record):
             legend=True,
         )
         axes[0].set_title(f"{technology.title()}: eligible fraction per model region")
-        containers[technology].plot_shape_availability(
-            regions.iloc[[0]].to_crs(3347).geometry, ax=axes[1]
-        )
-        axes[1].set_title(f"Applied exclusion mask — region {regions.region.iloc[0]}")
+        land_regions = regions.loc[regions.geometry.area > 0]
+        if not land_regions.empty:
+            containers[technology].plot_shape_availability(
+                land_regions.iloc[[0]].to_crs(3347).geometry, ax=axes[1]
+            )
+            axes[1].set_title(f"Applied exclusion mask — region {land_regions.region.iloc[0]}")
         axes[1].legend(
             handles=[
                 Patch(color="green", label="Eligible"),

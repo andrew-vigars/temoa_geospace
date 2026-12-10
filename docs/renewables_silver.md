@@ -2,6 +2,13 @@
 
 ## Default settings and version
 
+The basemap defines the complete region inventory, including bridge-retained
+water tiles. Renewable production geometry is clipped to the study-area land
+boundary without dropping region IDs. Tiles with no land retain empty production
+geometry, zero capacity factors, and zero land-derived MW bounds. Coastal tiles
+use their positive land area even when their centroids are over water. Raw-weather
+previews leave the land-area average blank for tiles without production land.
+
 `config/renewables/atlite.toml` is the canonical default, version `1.0.1`:
 resource-assigned T1/T2/T3/T4 wind, ATB OCC + GCC investment costs, and tracking
 PV with ILR 1.32. New run manifests and Gold export contracts record
@@ -228,7 +235,7 @@ python scripts/build_silver.py --config <profile.toml> --stages renewables_atlit
 ```
 
 The stage's dependency rules require the selected basemaps to exist. To build
-basemaps as well, include `basemaps` in the requested stages. The direct module
+basemaps as well, include `roads` before `basemaps` in the requested stages. The direct module
 entry point explicitly executes renewables regardless of the profile enable flag.
 
 `config/renewables/atlite.toml` selects 2018 weather, the verified national ERA5

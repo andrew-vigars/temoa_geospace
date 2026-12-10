@@ -666,7 +666,7 @@ def assign_basemap_region_provinces(
     regions: gpd.GeoDataFrame,
     province_boundaries: gpd.GeoDataFrame,
 ) -> gpd.GeoDataFrame:
-    """Assign every basemap cell to the jurisdiction containing its centroid."""
+    """Assign cells by centroid, land overlap, then retained-road jurisdiction."""
 
     required = {
         "region",
@@ -708,10 +708,48 @@ def assign_basemap_region_provinces(
     province_by_region = joined.set_index("region")["province_code"]
     output = regions.copy()
     output["province"] = output["region"].map(province_by_region)
+    output["province_assignment_method"] = "centroid"
+    # Road-retained and coastal cells can have centroids over water. Use only
+    # positive land overlap, measured in the common projected metric CRS.
+    unresolved = output["province"].isna()
+    if unresolved.any():
+        overlaps = gpd.overlay(
+            output.loc[unresolved, ["region", "geometry"]].to_crs(METRIC_CRS),
+            boundaries[["province_code", "geometry"]].to_crs(METRIC_CRS),
+            how="intersection",
+            keep_geom_type=False,
+        )
+        overlaps["overlap_area_m2"] = overlaps.geometry.area
+        areas = (
+            overlaps.groupby(["region", "province_code"], as_index=False)
+            ["overlap_area_m2"].sum()
+        )
+        winners = (
+            areas.loc[areas["overlap_area_m2"].gt(0)]
+            .sort_values(
+                ["region", "overlap_area_m2", "province_code"],
+                ascending=[True, False, True],
+            )
+            .drop_duplicates("region")
+            .set_index("region")["province_code"]
+        )
+        output.loc[unresolved, "province"] = output.loc[
+            unresolved, "region"
+        ].map(winners)
+        output.loc[unresolved, "province_assignment_method"] = "largest_land_overlap"
+    unresolved = output["province"].isna()
+    if "retention_road_province" in output and "retention_reason" in output:
+        road_fallback = (
+            unresolved & output["retention_reason"].eq("nrn_road")
+            & output["retention_road_province"].isin(boundaries["province_code"])
+        )
+        output.loc[road_fallback, "province"] = output.loc[road_fallback, "retention_road_province"]
+        output.loc[road_fallback, "province_assignment_method"] = "nrn_road_province"
     if output["province"].isna().any():
         missing_regions = output.loc[output["province"].isna(), "region"].tolist()
         raise ValueError(
-            "Basemap centroids could not be assigned to a jurisdiction: "
+            "Basemap cells could not be assigned to a jurisdiction by centroid "
+            "or positive land overlap or retained-road jurisdiction: "
             f"{missing_regions[:10]}"
         )
     return output

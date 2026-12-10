@@ -12,12 +12,13 @@ of two configurable coordinate systems:
 The study area is defined by selecting provincial and territorial abbreviations
 in the configuration section. The selected polygons are dissolved into one
 boundary, and grid cells are retained when their centroids fall within that
-boundary. This script does not build adjacency, transport connectivity, or
-CANOE/TEMOA SQL tables.
+boundary or eligible NRN roads traverse the cell. This script does not build
+adjacency, transport connectivity, or CANOE/TEMOA SQL tables.
 
 Inputs
 ------
 data_files/raw/basemaps/*.shp
+data_files/processed/nrn/{study_area}_filtered_road_networks.gpkg
 
 Outputs
 -------
@@ -43,6 +44,7 @@ import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from shapely import intersection, length
 from shapely.geometry import Point, box
 from tqdm.auto import tqdm
 
@@ -63,6 +65,7 @@ PROJECT_ROOT = find_project_root()
 
 RAW_BASEMAP = PROJECT_ROOT / "data_files" / "raw" / "basemaps"
 PROCESSED_BASEMAP = PROJECT_ROOT / "data_files" / "processed" / "basemaps"
+PROCESSED_NRN = PROJECT_ROOT / "data_files" / "processed" / "nrn"
 
 
 # =============================================================================
@@ -540,13 +543,18 @@ def build_candidate_grid(
 def retain_centroid_cells(
     candidate_grid: gpd.GeoDataFrame,
     boundary_gdf: gpd.GeoDataFrame,
+    roads: gpd.GeoDataFrame | None = None,
 ) -> gpd.GeoDataFrame:
-    """Retain candidate cells whose centroids fall within the study area.
+    """Retain centroid cells plus cells traversed by eligible NRN roads.
 
     The study-area boundary is reprojected to the candidate grid CRS, and the
     stored centroid geometries are used in a spatial join to identify cells whose
     centroids lie within the boundary. The retained output preserves the original
-    cell polygons and removes the temporary centroid-geometry column.
+    cell polygons and removes the temporary centroid-geometry column. Optional
+    road evidence rescues excluded cells with positive-length road overlap,
+    including bridges over water. Point touches do not rescue a cell. Roads
+    must already be filtered to the selected study area and eligible classes;
+    they are deliberately not clipped to the cartographic land boundary.
 
     Parameters
     ----------
@@ -555,12 +563,14 @@ def retain_centroid_cells(
         ``centroid_geometry`` column in the grid CRS.
     boundary_gdf : gpd.GeoDataFrame
         Study-area boundary used to test centroid inclusion.
+    roads : gpd.GeoDataFrame, optional
+        Eligible study-area NRN lines, including their over-water portions.
 
     Returns
     -------
     gpd.GeoDataFrame
-        Subset of candidate grid cells whose centroids fall within the study-area
-        boundary.
+        Subset retained by centroid inclusion or road overlap, with
+        ``retention_reason`` recording which rule retained each cell.
 
     Raises
     ------
@@ -589,8 +599,51 @@ def retain_centroid_cells(
         predicate="within",
     ).index.unique()
 
-    retained = candidate_grid.loc[keep_index].copy()
+    road_index = candidate_grid.index[:0]
+    road_provinces = pd.Series(dtype=str)
+    if roads is not None:
+        if roads.crs is None:
+            raise ValueError("Road continuity evidence CRS is undefined.")
+        excluded = candidate_grid.loc[~candidate_grid.index.isin(keep_index)]
+        if not roads.empty and not excluded.empty:
+            roads_native = (
+                roads[[c for c in ("province", "geometry") if c in roads]]
+                .to_crs(candidate_grid.crs).reset_index(drop=True)
+            )
+            matches = gpd.sjoin(
+                excluded[["geometry"]], roads_native,
+                how="inner", predicate="intersects",
+            )
+            overlaps = intersection(
+                matches.geometry.array,
+                roads_native.geometry.array.take(matches["index_right"].to_numpy()),
+            )
+            road_index = matches.index[length(overlaps) > 0].unique()
+            if "province" in matches:
+                evidence = matches[["province"]].copy()
+                evidence["overlap_m"] = gpd.GeoSeries(
+                    overlaps, crs=candidate_grid.crs
+                ).to_crs(3347).length.to_numpy()
+                evidence = evidence.loc[evidence.overlap_m.gt(0)].dropna()
+                evidence["cell_index"] = evidence.index
+                totals = evidence.groupby(["cell_index", "province"], as_index=False).overlap_m.sum()
+                road_provinces = (
+                    totals.sort_values(["cell_index", "overlap_m", "province"], ascending=[True, False, True])
+                    .drop_duplicates("cell_index").set_index("cell_index")["province"]
+                )
+
+    retained = candidate_grid.loc[
+        candidate_grid.index.isin(keep_index.union(road_index))
+    ].copy()
+    retained["retention_reason"] = np.where(
+        retained.index.isin(keep_index), "centroid", "nrn_road",
+    )
+    retained["retention_road_province"] = retained.index.to_series().map(road_provinces)
     retained = retained.drop(columns="centroid_geometry")
+    print(
+        f"Retained by centroid: {len(keep_index):,}; "
+        f"rescued by NRN roads: {len(road_index):,}"
+    )
 
     return retained
 
@@ -636,7 +689,44 @@ def retain_intersecting_cells(
     ).index.unique()
 
     retained = candidate_grid.loc[keep_index].copy()
+    retained["retention_reason"] = "intersects"
     return retained.drop(columns="centroid_geometry")
+
+
+def load_retention_roads(config: GeospatialBuildConfig) -> gpd.GeoDataFrame:
+    """Load the same prepared study-area NRN layer used for road connectivity.
+
+    Fail rather than silently reverting to centroid-only retention when the
+    upstream road product is missing or belongs to a different build profile.
+    """
+    layer = config.road_connectivity.road_layer
+    if layer not in config.roads.networks:
+        raise ValueError(f"Road retention layer {layer!r} is not enabled in roads.networks.")
+    path = PROCESSED_NRN / f"{config.study_area.label}_filtered_road_networks.gpkg"
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"NRN continuity evidence not found: {path}. Run the roads Silver stage first."
+        )
+    roads = gpd.read_file(
+        path, layer=layer, columns=["study_area", "province_codes", "province", "geometry"]
+    )
+    if roads.crs is None:
+        raise ValueError("Road continuity evidence CRS is undefined.")
+    expected = {
+        "study_area": config.study_area.label,
+        "province_codes": ",".join(config.study_area.provinces),
+    }
+    for column, value in expected.items():
+        if column not in roads or (
+            not roads.empty and set(roads[column].astype(str)) != {value}
+        ):
+            raise ValueError(
+                f"NRN continuity evidence {column} does not match the build profile. "
+                "Rebuild roads first."
+            )
+    if "province" not in roads or not roads["province"].isin(config.study_area.provinces).all():
+        raise ValueError("NRN continuity evidence province is missing or outside the build profile. Rebuild roads first.")
+    return roads
 
 
 def add_coordinate_metadata(
@@ -759,6 +849,10 @@ def add_coordinate_metadata(
         "geometry",
     ]
 
+    ordered_columns[-1:-1] = [
+        column for column in ("retention_reason", "retention_road_layer", "retention_road_province")
+        if column in grid
+    ]
     return grid[ordered_columns]
 
 
@@ -768,12 +862,14 @@ def build_grid(
     resolution: float,
     keep_method: str,
     coordinate_precision: int,
+    roads: gpd.GeoDataFrame | None = None,
 ) -> gpd.GeoDataFrame:
     """Build one study-area grid using the requested retention rule.
 
     The requested grid type is validated, a complete candidate grid is generated
     across the aligned study-area extent, and cells are retained using centroid
-    inclusion or the legacy any-intersection rule. Canonical identifiers and
+    inclusion with optional NRN road evidence, or the legacy any-intersection
+    rule. Canonical identifiers and
     coordinate metadata are then added before the completed grid is returned.
 
     Parameters
@@ -790,6 +886,8 @@ def build_grid(
         metadata.
     coordinate_precision : int
         Number of decimal places used for stored coordinates.
+    roads : gpd.GeoDataFrame, optional
+        Prepared NRN lines used to rescue cells under centroid retention.
 
     Returns
     -------
@@ -829,10 +927,10 @@ def build_grid(
     study_area_label = str(boundary_gdf["study_area"].iloc[0])
     print(f"Applying {study_area_label} {keep_method} filter...")
 
-    retained_grid = retention_functions[keep_method](
-        candidate_grid=candidate_grid,
-        boundary_gdf=boundary_gdf,
-    )
+    if keep_method == "centroid":
+        retained_grid = retain_centroid_cells(candidate_grid, boundary_gdf, roads=roads)
+    else:
+        retained_grid = retain_intersecting_cells(candidate_grid, boundary_gdf)
 
     retained_grid = add_coordinate_metadata(
         grid=retained_grid,
@@ -1044,6 +1142,13 @@ def summarize_basemap(
         ),
         "keep_method": keep_method,
         "regions": len(basemap),
+        "nrn_rescued_regions": int(
+            basemap.get("retention_reason", pd.Series(dtype=str)).eq("nrn_road").sum()
+        ),
+        "retention_road_layer": (
+            str(basemap["retention_road_layer"].iloc[0])
+            if "retention_road_layer" in basemap else ""
+        ),
         "native_x_min": min_x,
         "native_x_max": max_x,
         "native_y_min": min_y,
@@ -1111,6 +1216,11 @@ ValueError
         "projected": config.basemaps.projected_resolutions_km,
     }
 
+    roads = (
+        load_retention_roads(config)
+        if config.basemaps.keep_method == "centroid" else None
+    )
+
     for grid_type in config.basemaps.grid_types:
         for resolution in resolution_lookup[grid_type]:
             basemap = build_grid(
@@ -1119,6 +1229,10 @@ ValueError
                 resolution=float(resolution),
                 keep_method=config.basemaps.keep_method,
                 coordinate_precision=config.basemaps.coordinate_precision,
+                roads=roads,
+            )
+            basemap["retention_road_layer"] = (
+                config.road_connectivity.road_layer if roads is not None else ""
             )
 
             key = basemap_key(

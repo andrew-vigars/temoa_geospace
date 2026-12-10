@@ -28,7 +28,10 @@ resource-based regionalization, and the effect of spatial resolution on results)
 
 ## 4.2 Sources
 
-[Statistics Canada 2021 provincial and territorial boundaries](../data-sources/statcan-boundaries.md): a fixed 2021 release in EPSG:3347, the only external input to this chapter.
+[Statistics Canada 2021 provincial and territorial boundaries](../data-sources/statcan-boundaries.md): a fixed 2021 release in EPSG:3347.
+The prepared [NRN road layer](../data-sources/statcan-nrn.md) selected by
+`road_connectivity.road_layer` supplies transport-continuity evidence. The
+`roads` Silver stage runs before `basemaps`.
 
 ## 4.3 Configuration
 
@@ -63,8 +66,12 @@ profile (e.g. [sample_build_profile.toml](../../../config/build_profiles/sample_
 4. **Generate candidate grid** (`build_candidate_grid`). Square cells of
    `resolution × native_scale` across the aligned box.
 5. **Retain cells** (`retain_centroid_cells`). The standard workflow keeps a
-   cell only if its centroid lies *within* the dissolved boundary (spatial join,
-   `within`). The legacy `intersects` option instead keeps every cell touching
+   cell if its centroid lies *within* the dissolved boundary (spatial join,
+   `within`), or an eligible NRN road overlaps the cell by a positive length.
+   Roads come from the configured study-area road layer, including bridge
+   geometry over water; they are not clipped to the cartographic land mask.
+   A point-only touch does not rescue a cell. The exception is applied within
+   the original aligned candidate extent. The legacy `intersects` option instead keeps every cell touching
    the boundary and is retained only to reproduce older profiles.
 6. **Assign identifiers** (`add_coordinate_metadata`). Compute WGS84 `lon`/`lat`
    of centroids, sort by native `centroid_y` then `centroid_x`, and number cells
@@ -73,6 +80,22 @@ profile (e.g. [sample_build_profile.toml](../../../config/build_profiles/sample_
 Outputs: `data_files/processed/basemaps/{study_area}_basemap_{res}{km|deg}_{keep_method}.gpkg`,
 boundary files, previews and `basemap_summary.csv`. Standard builds use the
 `centroid` suffix.
+
+Each cell records `retention_reason` (`centroid`, `nrn_road`, or legacy
+`intersects`) and `retention_road_layer`. The summary records
+`nrn_rescued_regions`. Kenora is a motivating case: its 25 km cell contains
+roads and land but its centroid lies in water.
+
+Road-rescued cells also record `retention_road_province`: the NRN jurisdiction
+with the greatest summed road overlap in EPSG:3347 metres; equal lengths use
+province-code order. Downstream jurisdiction assignment uses this evidence when
+neither centroid nor positive land overlap identifies a province, preserving
+bridge tiles wholly over water.
+
+Adding retained cells changes the positional region IDs. Rebuild all dependent
+Silver products and Gold together; do not mix old region-indexed products with
+the new basemap. Retaining road-bearing cells repairs land-mask omissions; it
+does not replace the rook graph or the current shared-segment road heuristic.
 
 ### Graph (`geocanoe.geospatial.adjacency`)
 
@@ -94,7 +117,7 @@ Outputs: `data_files/processed/graph/{stem}_graph_nodes.{gpkg,csv}`,
 
 | # | Assumption | Where | Consequence |
 |---|---|---|---|
-| 1 | A region is a square cell whose centroid lies inside the study-area polygon. | `retain_centroid_cells` | Coastal/border cells with centroids outside are dropped, so the grid under- or over-covers the true boundary. Land in dropped cells is unrepresented, and large cells can include non-study-area land. **[cite-gis]** (centroid-in-polygon vs area-majority vs any-intersection retention) |
+| 1 | A region is a square cell retained by its centroid or positive-length eligible NRN road overlap. | `retain_centroid_cells` | Road corridors can retain coastal/water cells; cells without either criterion remain excluded. Large cells can include non-study-area land. Ferries are not road-segment evidence. |
 | 2 | Grid origin is anchored to absolute EPSG:3347 coordinates. | `align_bounds_to_grid` | Region IDs and cell shapes are reproducible per resolution. Region IDs (`R{i}`) are ordered by position within the retained set, so they change when the study area changes. Do not compare IDs across profiles. |
 | 3 | Only rook adjacency (4-neighbour). | `NEIGHBOR_MAP` | No diagonal links. Route length is Manhattan-like, and diagonal flows must be staircased. **[cite-method]** (grid-network adjacency and directional bias) |
 | 4 | Any two adjacent retained cells are linked, regardless of physical barriers or jurisdiction. | `build_region_adjacency` | The graph may connect cells across water or between disjoint areas if they are adjacent. **[confirm]** whether any islands or disconnected components arise at the sample 50 km grid. |
@@ -113,4 +136,6 @@ Outputs: `data_files/processed/graph/{stem}_graph_nodes.{gpkg,csv}`,
 
 `validate_regions` (graph stage) and the summary CSVs. The 50 km validation
 an explicit Gold build and solver configuration can exercise any selected grid end to end; the former committed `provinces_validate_50km.toml` solver example was removed.
-There are no dedicated unit tests for `basemaps.py` or `adjacency.py` in `tests/`. They are referenced only indirectly by the config and Silver-workflow tests. Adding tests for cell-ID determinism, neighbour counts and edge symmetry would document the grid contract.
+`tests/test_basemap_retention.py` covers water-centroid rescue, excluded cells
+without roads, point-only contacts, roads on cell boundaries, CRS conversion,
+upstream metadata validation, and restored road-enabled rook edges.

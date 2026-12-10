@@ -178,12 +178,13 @@ def project_weather_means(means, regions):
     )
     weights = coo_matrix((areas, (rows, cols)), shape=(len(mapped), len(cells))).tocsr()
     total = np.asarray(weights.sum(axis=1)).ravel()
-    if (total <= 0).any() or not np.allclose(total, mapped.area, rtol=0.001):
+    if not np.allclose(total, mapped.area, rtol=0.001):
         raise ValueError("ERA5 cells must cover each production polygon completely.")
     for field in means:
-        mapped[field] = (
-            weights @ means[field].transpose("latitude", "longitude").values.ravel()
-        ) / total
+        mapped[field] = np.divide(
+            weights @ means[field].transpose("latitude", "longitude").values.ravel(),
+            total, out=np.full(len(mapped), np.nan), where=total > 0,
+        )
     return mapped
 
 

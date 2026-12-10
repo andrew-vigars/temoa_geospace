@@ -71,6 +71,11 @@ def test_atlite_preflight_skips_unselected_or_disabled_renewables(monkeypatch, e
     silver.validate_runtime_dependencies(SimpleNamespace(renewables_enabled=enabled), stages)
 
 
+def test_basemaps_follow_nrn_road_preparation() -> None:
+    assert SILVER_STAGE_DEPENDENCIES["basemaps"] == ("roads",)
+    assert SILVER_STAGE_ORDER.index("roads") < SILVER_STAGE_ORDER.index("basemaps")
+
+
 def test_aboriginal_lands_stage_follows_basemaps() -> None:
     positions = {stage: index for index, stage in enumerate(SILVER_STAGE_ORDER)}
 

@@ -26,7 +26,7 @@ DEFAULT_UI_BUILD_PROFILE = 'config/build_profiles/sample_build_profile.toml'
 SECTION_NOTES = {
     'profile': 'The profile ID identifies this build. A new filename alone does not isolate processed datasets.',
     'study_area': 'Select the study jurisdictions. The label is used in processed filenames; keep it consistent with the intended study area.',
-    'basemaps': 'Resolution changes the spatial representation and model size. Finer grids can also change represented road connectivity.',
+    'basemaps': 'Centroid retention also keeps tiles traversed by the selected NRN road layer, preserving road corridors over water. Resolution changes the spatial representation and model size.',
     'basemaps.projected': 'Projected grid sizes are in kilometres (EPSG:3347). Leave empty to skip this grid family.',
     'basemaps.geographic': 'Geographic grid sizes are in decimal degrees (EPSG:4326), not kilometres. Leave empty to skip this grid family.',
     'adjacency': 'Rook adjacency links cells along shared sides, not diagonally. This defines the candidate regional graph.',

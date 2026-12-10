@@ -5,6 +5,7 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pytest
 from shapely.geometry import Point, box
 
 from geocanoe.preprocessing.gasoline_demand import (
@@ -160,6 +161,49 @@ def test_assignment_and_allocation_conserve_each_province() -> None:
     assert demand[["lon", "lat"]].notna().all().all()
     assert np.allclose(audit["allocation_weight_sum"], 1.0)
     assert np.allclose(audit["litre_residual"], 0.0)
+
+
+def test_water_centroid_uses_largest_land_overlap_with_stable_ties() -> None:
+    regions = gpd.GeoDataFrame(
+        {
+            "region": ["R0", "R1", "R2"],
+            "site_id": ["R0", "R1", "R2"],
+            "centroid_x": [5.0, 15.0, 25.0],
+            "centroid_y": [5.0, 5.0, 5.0],
+        },
+        geometry=[box(0, 0, 10, 10), box(10, 0, 20, 10), box(20, 0, 30, 10)],
+        crs="EPSG:3347",
+    )
+    boundaries = gpd.GeoDataFrame(
+        {"province_code": ["QC", "ON"]},
+        geometry=[
+            box(0, 0, 10, 2).union(box(10, 0, 20, 2)).union(box(20, 0, 30, 4)),
+            box(0, 7, 10, 10).union(box(10, 8, 20, 10)).union(box(24, 4, 26, 6)),
+        ],
+        crs="EPSG:3347",
+    )
+
+    result = assign_basemap_region_provinces(regions, boundaries.to_crs("EPSG:4326"))
+
+    assert result["province"].tolist() == ["ON", "ON", "ON"]
+    assert result["province_assignment_method"].tolist() == [
+        "largest_land_overlap", "largest_land_overlap", "centroid",
+    ]
+    assert result.geometry.equals(regions.geometry)
+    assert result.crs == regions.crs
+
+
+@pytest.mark.parametrize("boundary", [box(10, 0, 20, 10), box(20, 0, 30, 10)])
+def test_province_assignment_rejects_cells_without_positive_land_overlap(boundary) -> None:
+    regions = gpd.GeoDataFrame(
+        {"region": ["R0"], "site_id": ["R0"], "centroid_x": [5.0], "centroid_y": [5.0]},
+        geometry=[box(0, 0, 10, 10)], crs="EPSG:3347",
+    )
+    boundaries = gpd.GeoDataFrame(
+        {"province_code": ["ON"]}, geometry=[boundary], crs=regions.crs,
+    )
+    with pytest.raises(ValueError, match="positive land overlap.*R0"):
+        assign_basemap_region_provinces(regions, boundaries)
 
 
 def test_basemap_mapping_uses_same_jurisdiction_fallback_and_conserves() -> None:

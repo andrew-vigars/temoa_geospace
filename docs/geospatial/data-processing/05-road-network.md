@@ -60,6 +60,11 @@ Nested road-class definitions (NRN `ROADCLASS` values):
 6. **Reproject** to `roads.output_crs` (EPSG:4326) and export
    `{study_area}_filtered_road_networks.gpkg` plus a summary CSV.
 
+Road preparation precedes basemap construction. The selected connectivity layer
+also rescues candidate tiles whose centroids fail the land-boundary test when
+an eligible road overlaps them by a positive length. Bridge geometry is retained
+over water. This does not add ferry connections or force road-enabled edges.
+
 ### Road → graph connectivity (`geocanoe.geospatial.road_connectivity`)
 
 1. **Load** the chosen `road_layer`, the graph nodes/edges and the boundary.

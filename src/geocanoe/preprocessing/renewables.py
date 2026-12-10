@@ -64,7 +64,7 @@ def validate_resolutions(resolutions):
 
 
 def production_regions(basemap, boundary, provinces):
-    """Reuse matching dissolved boundaries; retain IDs and clip production geometry."""
+    """Keep every basemap ID; clip production to land, including empty water cells."""
     started = perf_counter()
     print("Production polygons: loading model grid...", flush=True)
     cells = gpd.read_file(basemap, layer="regions").to_crs(3347)
@@ -144,11 +144,10 @@ def production_regions(basemap, boundary, provinces):
     )
     shapely.prepare(geometry)
     print(
-        f"Production polygons: boundary prepared in {perf_counter() - step:.1f}s; selecting cell centroids...",
+        f"Production polygons: boundary prepared in {perf_counter() - step:.1f}s; retaining all basemap cells...",
         flush=True,
     )
     step = perf_counter()
-    cells = cells.loc[shapely.covers(geometry, cells.centroid.array)].copy()
     print(
         f"Production polygons: selected {len(cells):,} cells in {perf_counter() - step:.1f}s; checking full-cell coverage...",
         flush=True,
@@ -172,7 +171,9 @@ def production_regions(basemap, boundary, provinces):
         )
     step = perf_counter()
     cells["production_area_km2"] = cells.area / 1e6
-    cells = cells.loc[cells.production_area_km2 > 0].set_index("region", drop=False)
+    # Boundary-only contacts are transport regions with no production land.
+    cells.loc[cells.production_area_km2.eq(0), "geometry"] = shapely.Polygon()
+    cells = cells.set_index("region", drop=False)
     if cells.empty or not cells.is_valid.all():
         raise ValueError("Empty/invalid renewable production polygons.")
     print(

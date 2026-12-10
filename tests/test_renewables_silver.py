@@ -285,3 +285,94 @@ def test_renewable_scope_follows_basemap_provinces_even_with_legacy_subset(legac
     assert stage.selected_provinces(profile, settings) == ["ON", "QC", "BC"]
     if legacy:
         assert "ignoring legacy province_subset" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("land_enabled", [False, True])
+def test_bridge_basemap_regions_survive_demand_resources_and_gold(tmp_path, land_enabled):
+    from types import SimpleNamespace
+    import atlite
+    import geopandas as gpd
+    from shapely.geometry import box, LineString, Point
+    from geocanoe.geospatial.basemaps import build_grid
+    from geocanoe.preprocessing.gasoline_demand import assign_basemap_region_provinces, map_proxy_demand_to_regions
+    from geocanoe.preprocessing.renewables_preview import project_weather_means
+
+    x, y, size = 6000000, 1500000, 25000
+    # Four consecutive tiles: land, coastal land with a water centroid, water,
+    # land. One NRN bridge connects them; every region must survive downstream.
+    boundary = gpd.GeoDataFrame(
+        {"study_area": ["bridge"], "province_codes": ["ON"]},
+        geometry=[box(x, y, x + size, y + size).union(
+            box(x + size, y, x + 2*size, y + .2*size)
+        ).union(box(x + 3*size, y, x + 4*size, y + size))], crs=3347,
+    )
+    roads = gpd.GeoDataFrame(
+        {"province": ["ON"]},
+        geometry=[LineString([(x + .5*size, y + .5*size), (x + 3.5*size, y + .5*size)])], crs=3347,
+    )
+    grid = build_grid(boundary, "projected", 25, "centroid", 6, roads)
+    grid.to_file(tmp_path / "grid.gpkg", layer="regions")
+    boundary.to_file(tmp_path / "bridge_boundary_epsg3347.gpkg", layer="study_area_boundary")
+    jurisdictions = boundary.rename(columns={"province_codes": "province_code"})
+    assigned = assign_basemap_region_provinces(grid, jurisdictions)
+    assert assigned.province.tolist() == ["ON"] * 4
+    assert assigned.province_assignment_method.tolist() == [
+        "centroid", "largest_land_overlap", "nrn_road_province", "centroid",
+    ]
+    demand = gpd.GeoDataFrame(
+        dict(hub_id=["left", "right"], province=["ON", "ON"], assigned_population=[100, 100],
+             gasoline_litres=[1000, 1000], demand=[.74, .74]),
+        geometry=[Point(x + .5*size, y + .5*size), Point(x + 3.5*size, y + .5*size)], crs=3347,
+    )
+    regional, _, audit = map_proxy_demand_to_regions(demand, assigned)
+    assert regional.region.tolist() == grid.region.tolist()
+    assert regional.loc[regional.region.eq("R2"), "demand"].item() == 0
+    assert regional.demand.sum() == pytest.approx(demand.demand.sum())
+    np.testing.assert_allclose(audit.demand_residual, 0)
+    regions, _ = stage.production_regions(tmp_path / "grid.gpkg", tmp_path / "unused.shp", ["ON"])
+    assert regions.region.tolist() == grid.region.tolist()
+    np.testing.assert_allclose(regions.production_area_km2, [625, 125, 0, 625])
+    assert regions.geometry.iloc[2].is_empty
+
+    west, south, east, north = grid.to_crs(4326).total_bounds
+    cutout = atlite.Cutout(tmp_path / "weather.nc", module="era5",
+                          x=slice(west-.5, east+.5), y=slice(south-.5, north+.5), time="2018-01-01")
+    matrix, layout, coverage = physical.aggregation_matrix(cutout, regions)
+    np.testing.assert_allclose(coverage, 1)
+    cell_cf = xr.DataArray(
+        np.full((1, len(cutout.data.y), len(cutout.data.x)), .4),
+        dims=("time", "y", "x"), coords={"time": [0], "y": cutout.data.y, "x": cutout.data.x},
+    )
+    weather = SimpleNamespace(data=cutout.data, grid=cutout.grid,
+                              wind=lambda **kwargs: cell_cf, pv=lambda **kwargs: cell_cf)
+    weights = matrix.multiply(layout.values.ravel()).tocsr()
+    profiles, _ = physical.convert(
+        weather, regions, None,
+        dict(wind_plant_loss=0, pv_additional_loss=0, pv_ilr=1, inverter_efficiency=1),
+        land_weights={"wind": weights, "solar": weights} if land_enabled else None,
+    )
+    np.testing.assert_allclose(profiles.wind_cf[:, 0], [.4, .4, 0, .4])
+    np.testing.assert_allclose(profiles.solar_cf[:, 0], [.4, .4, 0, .4])
+    means = cell_cf.isel(time=0, drop=True).rename({"y": "latitude", "x": "longitude"}).to_dataset(name="wind_10m")
+    preview = project_weather_means(means, regions)
+    assert np.isnan(preview.wind_10m.iloc[2])  # no land-area average
+
+    crosswalk = pd.read_csv(ROOT / "registry/renewables/technology_crosswalk.csv", keep_default_na=False)
+    costs = pd.DataFrame([
+        dict(tech=tech, core_metric_parameter=metric, value_per_MW=value)
+        for tech in crosswalk.tech
+        for metric, value in [("OCC", 1e6), ("GCC", 0), ("Fixed O&M", 25000)]
+    ])
+    capacity = tmp_path / "capacity.csv"
+    pd.DataFrame([
+        dict(region=row.region, tech=tech, eligible_area_km2=row.production_area_km2,
+             density_mw_per_km2=1, basis="test land area", source="test boundary")
+        for row in regions.itertuples() for tech in crosswalk.tech
+    ]).to_csv(capacity, index=False)
+    annual = profiles.mean("time").to_dataframe()[["wind_cf", "solar_cf"]]
+    settings = dict(model_period=2025, vintage=2025, cost_projection_year=2030, weather_year=2018,
+                    currency_basis="registry/renewables/currency_basis.toml",
+                    capacity_limits=dict(enabled=True, input_csv=str(capacity)))
+    stage.gold_tables(annual, crosswalk, costs, settings, tmp_path / "temoa_inputs")
+    tables, _ = validate_bundle(tmp_path / "temoa_inputs", set(grid.region), 2025)
+    assert tables["limit_capacity"].loc[lambda df: df.region.eq("R2"), "capacity"].eq(0).all()

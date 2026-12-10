@@ -199,10 +199,11 @@ def test_shared_pass_matches_independent_masks_and_resumes(
         values[:, 70:75] = 99
         dst.write(values, 1)
     regions = gpd.GeoDataFrame(
-        {"region": ["A", "B"]},
+        {"region": ["A", "B", "BRIDGE"]},
         geometry=[
             box(7000100, 1090100, 7009900, 1099900),
             box(7000175, 1090175, 7002235, 1092235),
+            box(0, 0, 0, 0).buffer(0),
         ],
         crs=3347,
     )
@@ -243,9 +244,10 @@ def test_shared_pass_matches_independent_masks_and_resumes(
     actual = land.shared_eligible_weights(
         cutout, regions, common, path, selected, checkpoint
     )
-    assert compute.call_count == len(regions)
-    assert project.call_count == len(regions)
+    assert compute.call_count == len(regions) - 1
+    assert project.call_count == len(regions) - 1
     for tech in expected:
+        assert actual[tech][-1].sum() == 0
         np.testing.assert_allclose(
             actual[tech].toarray(), expected[tech].toarray(), atol=1e-10
         )

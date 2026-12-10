@@ -83,8 +83,11 @@ def aggregation_matrix(cutout, regions):
         grid, regions, orig_crs=3347, dest_crs=3347
     ).tocsr()
     area = grid.area.to_numpy() / 1e6
-    coverage = (
-        np.asarray(matrix @ area).ravel() / regions.production_area_km2.to_numpy()
+    production_area = regions.production_area_km2.to_numpy()
+    # Empty water-only production polygons require no weather-area coverage.
+    coverage = np.divide(
+        np.asarray(matrix @ area).ravel(), production_area,
+        out=np.ones(len(regions)), where=production_area > 0,
     )
     # Area weights in cutout.grid order, deliberately independent of land eligibility.
     layout = xr.DataArray(
@@ -161,17 +164,9 @@ def convert(
         raise ValueError(
             "Weather grid must cover every selected production polygon completely."
         )
-    common = dict(
-        matrix=matrix,
-        index=pd.Index(regions.region, name="region"),
-        layout=layout,
-        per_unit=True,
-        aggregate_time=None,
-        dask_kwargs={"scheduler": "single-threaded"},
-    )
-    if land_weights is not None:
-        # Compute weather-cell CFs first, then use independent technology masks.
-        common = dict(aggregate_time=None, dask_kwargs={"scheduler": "single-threaded"})
+    # Aggregate explicitly so empty production polygons have zero CF rather
+    # than triggering Atlite's per-unit division by zero.
+    common = dict(aggregate_time=None, dask_kwargs={"scheduler": "single-threaded"})
     wind = cutout.wind(
         turbine=t1_config(bundle),
         add_cutout_windspeed=False,
@@ -198,8 +193,8 @@ def convert(
         * (1 - config["pv_additional_loss"])
     ).clip(max=1)
     wind_cell = wind
-    if land_weights is not None:
-        wind = weighted_profile(wind, land_weights["wind"], regions.region.to_numpy())
+    wind_weights = land_weights["wind"] if land_weights is not None else matrix.multiply(layout.values.ravel())
+    wind = weighted_profile(wind_cell, wind_weights, regions.region.to_numpy())
     weights = (
         land_weights["solar"]
         if land_weights is not None
@@ -236,10 +231,7 @@ def convert(
                     interpolation_method="logarithmic",
                     **common,
                 )
-                if land_weights is not None:
-                    profile = weighted_profile(
-                        profile, land_weights["wind"], regions.region.to_numpy()
-                    )
+                profile = weighted_profile(profile, wind_weights, regions.region.to_numpy())
             result[f"wind_cf_{design.lower()}"] = profile * (
                 1 - config["wind_plant_loss"]
             )

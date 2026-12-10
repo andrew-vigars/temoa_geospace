@@ -61,7 +61,8 @@ provinces = [
 
 [basemaps]
 
-# Centroid retention is the standard workflow. Legacy "intersects" retention
+# Centroid retention also keeps tiles traversed by the selected NRN road layer.
+# Roads are prepared before basemaps. Legacy "intersects" retention
 # remains available by manually editing TOML to reproduce older builds, but it
 # is hidden from the profile editor, can create substantially more regions, and
 # is discouraged.
