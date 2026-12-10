@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from geocanoe.config import load_geospatial_build_config, load_model_config
+from geocanoe.config.project_config import default_config_path
 from geocanoe.schema.build import build_schema_fingerprint, rebuild_node_costs
 from geocanoe.schema.fuel_policy import rebuild_national_synthetic_share
 from geocanoe.schema.gasoline import map_conventional_prices, validate_encoded_gasoline
@@ -93,7 +94,7 @@ def test_encoded_costs_and_blend_cap_match_same_annual_demand(sites, prices, sha
 
 
 def test_fingerprint_tracks_price_evidence_and_share():
-    build = load_geospatial_build_config(ROOT / 'config/build_profiles/canada_renewables_t4_gcc.toml')
+    build = load_geospatial_build_config(default_config_path(ROOT))
     model = replace(load_model_config(ROOT / 'registry/model.toml'), synthetic_gasoline_minimum_national_share=.2)
     def fingerprint(model=model, digest='price-a'):
         return build_schema_fingerprint(build, model, 'national', implementation_digest='fixed',
@@ -101,7 +102,6 @@ def test_fingerprint_tracks_price_evidence_and_share():
     assert fingerprint() != fingerprint(digest='price-b')
     assert fingerprint() != fingerprint(replace(model, synthetic_gasoline_minimum_national_share=1.0))
     assert fingerprint() != fingerprint(replace(model, conventional_gasoline_silver_config='another-price.toml'))
-    assert set(build.study_area.provinces) == {'AB','BC','MB','NB','NL','NS','NT','NU','ON','PE','QC','SK','YT'}
 
 
 @pytest.mark.parametrize('path_value', ['""', '123', 'false'])

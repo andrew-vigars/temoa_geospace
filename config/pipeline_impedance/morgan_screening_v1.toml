@@ -1,0 +1,40 @@
+# Inactive draft; the current Silver workflow still reads the YAML registry.
+profile_id = "morgan_screening_v1"
+status = "draft_not_consumed"
+
+[method]
+intersection_crs = "EPSG:3347"
+# Use the largest multiplier on overlapping segments; do not count them twice.
+overlap_rule = "maximum_multiplier_per_segment"
+
+[sources]
+land_cover = "nrcan_land_cover_2020"
+population = "statcan_2021_da_population_density_inputs"
+hydrography = "nrcan_nhn_hhyd_national_en"
+protected_areas = "eccc_cpcad_2025"
+aboriginal_lands = "nrcan_aboriginal_lands_national_en"
+
+[multipliers]
+# Total effective-distance multipliers. Code derives additional_factor = value - 1.
+flat_dry = 1.0
+wetland = 2.0
+high_population = 2.0
+# Deferred until river widths and a DEM/slope classification are defined.
+river = 6.0
+mountainous = 1.7
+# Lakes await a reference. Offshore is outside this profile's scope.
+# Protected areas and Aboriginal Lands have no assigned multiplier.
+
+[metadata]
+source = "Morgan, D., Guinan, A., and Sheriff, A. (2023). FECM/NETL CO2 Transport Cost Model (2023): Description and User's Manual. NETL."
+locator = "Section 4, Exhibit 4-4, printed page 43: Kinder Morgan pipeline cost metrics [22]"
+zotero = "zotero://select/library/items/3KDWAD9Q"
+original_source = "J. Layne (2009), Operating Experience with CO2 Pipelines, EPRI Coal Fleet for Tomorrow meeting, Houston, April; cited by Morgan, original not reviewed."
+# Original USD/(inch-mile) metrics, divided by flat/dry to obtain the ratios above.
+reported_metrics = { flat_dry = 50000, wetland = 100000, high_population = 100000, river = 300000, mountainous = 85000 }
+interpretation = "Published CAPEX ratios adopted as effective-distance equivalents; not measured physical detours. Maximum-overlap rule is our modelling assumption."
+limitations = "Industry rules of thumb from 2009; currency year and contingency inclusion unspecified. Not calibrated to Canada or hydrogen."
+canadian_precedent = "Ayotte-Sauve et al. (2026), Multiperiod strategic planning of CO2 capture, transport, utilization and storage with multimodal transportation, section 6.1; US weights are illustrative for Canada."
+precedent_doi = "10.1016/j.compchemeng.2025.109525"
+precedent_zotero = "zotero://select/library/items/5G9VZYE8"
+pending = "Verify land-cover legend; define high-population threshold and river widths; acquire DEM; source lake reference. See README for implementation plan."
