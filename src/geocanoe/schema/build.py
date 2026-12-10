@@ -307,7 +307,7 @@ class ResolvedSchemaConfig:
     artifact_barcode: str = ""
     roads_enabled: bool = True
     pipelines_enabled: bool = True
-    transmission_enabled: bool = True
+    transmission_enabled: bool = False
     disabled_transport_technologies: tuple[str, ...] = ()
     pipeline_impedance_scope: str = "none"
     pipeline_impedance_path: Path | None = None
@@ -2216,7 +2216,7 @@ def select_enabled_transport_tech_specs(
     *,
     roads_enabled: bool,
     pipelines_enabled: bool,
-    transmission_enabled: bool = True,
+    transmission_enabled: bool = False,
     disabled_technologies: tuple[str, ...] = (),
 ) -> TechSpecs:
     """Return transport specifications restricted by the Gold master switches."""

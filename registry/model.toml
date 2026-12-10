@@ -95,7 +95,9 @@ resolution = 25
 # entering the model database.
 roads_enabled = true
 pipelines_enabled = true
-transmission_enabled = true
+# Off by default while transmission costs remain unvalidated; enable explicitly
+# for exploratory scenarios if transmission becomes part of the study scope.
+transmission_enabled = false
 
 # Exclude individual transport technologies in addition to the mode switches.
 # For local H2 supply at synthesis nodes, override with ["H2_PIPE", "H2_TRUCK"].

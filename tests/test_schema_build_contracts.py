@@ -366,7 +366,9 @@ def test_transport_master_switches_select_modes_independently() -> None:
     assert not pipelines_only.truck_techs
     assert not neither.pipe_techs
     assert not neither.truck_techs
-    assert neither.trans_techs == all_specs.trans_techs
+    assert not roads_only.trans_techs
+    assert not pipelines_only.trans_techs
+    assert not neither.trans_techs
 
 
 @pytest.mark.parametrize("roads_enabled", [True, False])
@@ -377,6 +379,7 @@ def test_local_hydrogen_filters_transport_and_inherited_rows(roads_enabled: bool
         roads_enabled=roads_enabled,
         pipelines_enabled=True,
         disabled_technologies=("H2_PIPE", "H2_TRUCK"),
+        transmission_enabled=True,
     )
     assert specs.pipe_techs == all_specs.pipe_techs - {"H2_PIPE"}
     assert specs.truck_techs == (all_specs.truck_techs - {"H2_TRUCK"} if roads_enabled else set())

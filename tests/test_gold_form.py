@@ -131,11 +131,11 @@ def test_ui_defaults_to_model_and_previews_without_building(monkeypatch, tmp_pat
     window.withdraw()
     try:
         app = configurator(window, ROOT, ROOT / 'registry/model.toml')
-        assert app.variables['transmission'].get() is True
-        app.variables['transmission'].set(False)
-        _, transmission_cases = app.validated()
-        assert transmission_cases[0]['document']['transport_modes']['transmission_enabled'] is False
+        assert app.variables['transmission'].get() is False
         app.variables['transmission'].set(True)
+        _, transmission_cases = app.validated()
+        assert transmission_cases[0]['document']['transport_modes']['transmission_enabled'] is True
+        app.variables['transmission'].set(False)
         check_gold_dependencies(app)
         _, cases = app.validated()
         app.show_cases(cases)

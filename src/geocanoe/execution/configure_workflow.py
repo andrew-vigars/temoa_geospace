@@ -127,7 +127,7 @@ class GoldConfigurator:
         p = section('[transport_modes]')
         self.check(p, 'roads', 'Road transport enabled')
         self.check(p, 'pipelines', 'Pipeline transport enabled')
-        self.check(p, 'transmission', 'Electricity transmission enabled')
+        self.check(p, 'transmission', 'Electricity transmission enabled (costs unvalidated; default off)')
         self.field(p, 'disabled', 'Disabled transport technologies (comma-separated)')
         p = section('[pipeline_costs]')
         self.field(p, 'impedance', 'Pipeline impedance scope', ['none', 'eos_capex_only', 'all_km_dependent'])
@@ -299,7 +299,7 @@ class GoldConfigurator:
                       grid_type=model['basemap']['grid_type'], resolution=numeric('basemap.resolution'),
                       impedance=model['pipeline_costs']['impedance_scope'],
                       roads=model['transport_modes']['roads_enabled'], pipelines=model['transport_modes']['pipelines_enabled'],
-                      transmission=model['transport_modes'].get('transmission_enabled', True),
+                      transmission=model['transport_modes'].get('transmission_enabled', False),
                       disabled=', '.join(model['transport_modes']['disabled_technologies']),
                       fallback=numeric('emissions.fallback_gasoline_emission_factor'))
         for key in ('global_discount_rate', 'default_loan_rate'):

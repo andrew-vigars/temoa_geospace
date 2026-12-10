@@ -113,7 +113,7 @@ class ModelTransportModesConfig:
     roads_enabled: bool
     pipelines_enabled: bool
     disabled_technologies: tuple[str, ...] = ()
-    transmission_enabled: bool = True
+    transmission_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -258,7 +258,7 @@ def load_model_config(
 
     # Make the optional setting available to overlays of older defaults files.
     require_table(raw, "transport_modes").setdefault("disabled_technologies", [])
-    require_table(raw, "transport_modes").setdefault("transmission_enabled", True)
+    require_table(raw, "transport_modes").setdefault("transmission_enabled", False)
     require_table(raw, "storage").setdefault("point_source_fraction", 0.0)
     raw.setdefault("synthetic_gasoline", {"minimum_national_share": 0.0})
     raw.setdefault("conventional_gasoline", {"silver_config": "config/canoe_fuel/silver.toml"})

@@ -2,9 +2,12 @@
 
 After building Bronze, run `geocanoe-configure` to open the unified Silver, Gold
 and TEMOA interface. Use `--tab gold` or `--tab temoa` to open those modules
-directly. Scenario overlays can set `[transport_modes].transmission_enabled = false`
-to omit electricity transmission from Gold while retaining local electricity supply.
-The switch defaults to `true` and does not rebuild Silver evidence.
+directly. Electricity transmission is off by default because its costs have not
+been validated and its inclusion in the PhD scope remains undecided. The switch
+remains visible in Gold scenario settings. Enable it explicitly there or set
+`transmission_enabled = true` under `[transport_modes]` in a scenario overlay for
+exploratory work. Disabling transmission retains local electricity supply and
+does not rebuild Silver evidence.
 
 This file is the standalone, detailed workflow reference used by developers. It
 intentionally remains under `scripts/` as project documentation; it is not part

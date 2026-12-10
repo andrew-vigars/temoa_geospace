@@ -56,6 +56,7 @@ def test_committed_model_registry_is_single_period_2025_to_2050() -> None:
     assert config.basemap.resolution == 25.0
     assert config.transport_modes.roads_enabled is True
     assert config.transport_modes.pipelines_enabled is True
+    assert config.transport_modes.transmission_enabled is False
     assert config.pipeline_costs.impedance_scope == "all_km_dependent"
     assert config.pipeline_costs.eos_stack_counts == {
         "CO2_PIPE": 1,
@@ -428,8 +429,8 @@ def test_fractional_storage_rejects_conflicting_absolute_target(tmp_path):
 def test_transmission_override_with_older_model_defaults(tmp_path, enabled):
     base = tmp_path / "model.toml"
     base.write_text(MODEL_CONFIG_PATH.read_text(encoding="utf-8").replace(
-        "transmission_enabled = true\n", ""), encoding="utf-8")
-    assert load_model_config(base).transport_modes.transmission_enabled is True
+        "transmission_enabled = false\n", ""), encoding="utf-8")
+    assert load_model_config(base).transport_modes.transmission_enabled is False
     scenario = tmp_path / "transmission.toml"
     scenario.write_text('[scenario]\nid="transmission"\n[transport_modes]\n'
                         f'transmission_enabled={str(enabled).lower()}\n', encoding="utf-8")
