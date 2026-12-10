@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_audit_t4_gcc_and_reject_omitted_connection_cost(tmp_path):
     settings = tomllib.loads(
-        (ROOT / "config/renewables/canada_t4_gcc.toml").read_text()
+        (ROOT / "config/renewables/atlite.toml").read_text()
     )
     crosswalk, costs = select_costs(settings, ROOT)
     directory = tmp_path / "wind_resource"

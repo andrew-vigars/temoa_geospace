@@ -100,6 +100,11 @@ def t1_config(bundle):
 
 
 def turbine_config(bundle, design):
+    """Load the requested design's own packaged NREL curve and specifications.
+
+    ``bundle`` is retained for caller compatibility; local historical T1 files
+    are not used to construct any design's physical curve.
+    """
     from geocanoe.preprocessing.wind_options import DESIGNS
     from geocanoe.preprocessing.wind_options import model_name
     from turbine_models import Turbines

@@ -24,7 +24,7 @@ are not committed here.
 > local overlay.
 
 Use `config/build_profiles/canada_renewables_t4_gcc.toml` with
-`config/renewables/canada_t4_gcc.toml`. The build retains all 13 jurisdictions,
+`config/renewables/canada_t4_gcc_old.toml` (archived reference settings). The build retains all 13 jurisdictions,
 the existing 25 km centroid grid, 2018 weather, ATB Moderate 2030 costs,
 CAD2020 conversion, land exclusions, and annual model representation.
 Wind uses fixed spatial T1/T2/T3/T4 weights; investment costs include overnight

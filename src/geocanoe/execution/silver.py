@@ -1484,6 +1484,24 @@ def validate_requested_stages(
     return selected
 
 
+def validate_runtime_dependencies(
+    config: GeospatialBuildConfig, stages: Sequence[str]
+) -> None:
+    """Load optional native dependencies before any selected stage does work."""
+    if "renewables_atlite" not in stages or not getattr(config, "renewables_enabled", False):
+        return
+    try:
+        importlib.import_module("atlite")
+    except (ImportError, OSError) as exc:
+        raise ImportError(
+            "Atlite runtime preflight failed before Silver processing. "
+            "Check the renewable dependencies in this Python environment. "
+            "If Windows reports an Application Control policy block, review "
+            "Windows Security and the CodeIntegrity event log for the blocked file. "
+            f"Original error: {exc}"
+        ) from exc
+
+
 def run_silver_workflow(
     *,
     config: GeospatialBuildConfig,
@@ -1533,6 +1551,8 @@ def run_silver_workflow(
         definition.stage_order if stages is None else stages,
         definition.stage_order,
     )
+
+    validate_runtime_dependencies(config, selected_stages)
 
     if reset_state:
         state.reset()
@@ -1908,6 +1928,9 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     build_config = load_geospatial_build_config(config_path)
     print_build_config(build_config)
+    validate_runtime_dependencies(
+        build_config, tuple(args.stages) if args.stages else SILVER_STAGE_ORDER
+    )
     stage_modules = import_stage_modules(STAGE_MODULE_NAMES)
     definition = SilverWorkflowDefinition(
         stage_order=SILVER_STAGE_ORDER,

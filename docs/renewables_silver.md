@@ -1,5 +1,20 @@
 # Renewable Silver and Gold representation
 
+## Default settings and version
+
+`config/renewables/atlite.toml` is the canonical default, version `1.0.1`:
+resource-assigned T1/T2/T3/T4 wind, ATB OCC + GCC investment costs, and tracking
+PV with ILR 1.32. New run manifests and Gold export contracts record
+`settings_version` alongside the existing settings checksum. The previous
+settings are preserved unchanged as `*_old.toml` reference snapshots; see
+[the settings inventory](../config/renewables/README.md).
+
+Current builds and parameter refreshes checksum the selected `turbine-models`
+curves and specifications. Local historical T1 snapshot files are not inputs
+to conversion or run identity. Refresh accepts older manifests with extra
+local-file hashes only when their actual package provenance matches; missing
+package provenance requires a fresh Silver conversion.
+
 ## Manual national regeneration
 
 From the repository root, install optional dependencies and use the standard
@@ -13,7 +28,7 @@ required. Gold replacement remains a separate operation.
 ```
 
 Profile: `config/build_profiles/canada_renewables.toml`; settings:
-`config/renewables/canada.toml`. National settings use PV ILR 1.32 to match
+`config/renewables/atlite.toml`. Default settings use PV ILR 1.32 to match
 ATB 2025. Other PV-proxy and technology-year limitations documented below remain.
 For exclusion previews alone, the renewable module supports `--land-preview-only`
 as documented below. Inspect `land_exclusion/` in the printed run directory.
@@ -29,7 +44,7 @@ run. For an additional independent audit, use
 
 ## Resource-assigned wind (national default)
 
-`config/renewables/canada.toml` now uses `wind_representation = "resource_assigned"`.
+`config/renewables/atlite.toml` uses `wind_representation = "resource_assigned"`.
 The national workflow first derives annual mean wind speed at 110 m from the
 complete configured ERA5 year, using Atlite logarithmic extrapolation. This is a
 single-year resource proxy, not a long-term climatology or subgrid wind atlas.
@@ -228,6 +243,14 @@ built bundles retain their original coverage.
 
 ## Sources and physical profiles
 
+The registry's `technology_crosswalk.csv` contains base technology templates,
+not the complete wind-design inventory. Its T1 input row is expanded to the
+configured designs when costs are selected. Production uses each design's own
+packaged NREL curve for T1, T2, T3, and T4; it does not map the T1 curve onto the
+other designs. The local T1 CSV/YAML are historical provenance snapshots. See
+[the registry guide](../registry/renewables/README.md) and
+[the complete curve inventory](../registry/renewables/resources/README.md).
+
 - Verify all 36 Bronze requests before conversion; Silver makes no CDS calls.
 - Verify the ATB subset checksum and exact selectors. The local crosswalk uses
   WIND_GEN/ LandbasedWind Class 7 Technology 1 and SOLAR_GEN/ UtilityPV Class 3,
@@ -371,13 +394,16 @@ The local config is self-contained: CANOE is not a runtime dependency.
 
 The configured representation is `one_option_per_region`: each basemap region has exactly one WIND_GEN and one SOLAR_GEN investment option. Hourly CFs vary with local weather, but the physical configuration is fixed for the run. Costs are assigned per option and do not increase with cumulative deployment within a region. No resource bins are introduced. National resource-assigned wind combines T1/T2/T3/T4 with fixed local eligible-area fractions and matching ATB costs; solar uses the configured PV baseline. Regional capacity limits use the land-eligibility and deployment-density assessment.
 
-### Separate Ontario validation run
+### Archived Ontario validation settings
 
-`config/renewables/ontario_validation.toml` uses the same prepared-weather cache
-and immutable Bronze inputs, with a distinct run identity under the shared renewables output root. Reproduce it with:
+`config/renewables/ontario_validation_old.toml` preserves the previous selectable
+T1/T2/T3 validation settings for reference. New Ontario builds use the canonical
+`atlite.toml` with Ontario selected in the build profile. The archived settings
+use the same prepared-weather cache and immutable Bronze inputs, with a distinct
+run identity under the shared renewables output root. Run the archived settings with:
 
 ```powershell
-python -m geocanoe.preprocessing.renewables --config config/build_profiles/sample_renewables.toml --settings config/renewables/ontario_validation.toml
+python -m geocanoe.preprocessing.renewables --config config/build_profiles/sample_renewables.toml --settings config/renewables/ontario_validation_old.toml
 python scripts/validate_renewables_run.py <completed-run-directory> --previous-output <previous-run-directory>
 ```
 
@@ -399,7 +425,7 @@ area limits and therefore do not enforce joint land competition.
 
 The dedicated national profile `config/build_profiles/canada_renewables.toml`
 covers all 13 provinces and territories, 25 km, and uses
-`config/renewables/canada.toml`. Renewable Gold replacement and generated
+`config/renewables/atlite.toml`. Renewable Gold replacement and generated
 land-capacity bounds are enabled; Gold requires complete coverage of every
 selected node and rejects an incomplete or unvalidated bundle.
 

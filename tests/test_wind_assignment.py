@@ -58,7 +58,7 @@ def test_spatial_cf_mixture_and_gold_costs_share_capacity_weights(
 ):
     from geocanoe.preprocessing import renewables_weather as physical
 
-    settings = tomllib.loads((ROOT / "config/renewables/canada.toml").read_text())
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
     crosswalk, costs = stage.select_costs(settings, ROOT)
     assert set(crosswalk.tech) == {"WIND_GEN", "SOLAR_GEN"}
     regions = gpd.GeoDataFrame(

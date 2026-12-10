@@ -50,6 +50,7 @@ def test_annual_temoa_tables_have_valid_capacity_and_currency_contract(tmp_path)
         "vintage": 2025,
         "cost_projection_year": 2030,
         "weather_year": 2018,
+        "settings_version": "1.0.0",
     }
     tables = stage.gold_tables(annual, crosswalk, costs, settings, tmp_path)
     schema = ROOT.parent / "temoa/temoa/db_schema/temoa_schema_v4.sql"
@@ -65,6 +66,7 @@ def test_annual_temoa_tables_have_valid_capacity_and_currency_contract(tmp_path)
         0.2,
     }
     assert "merge_ready" not in json.loads((tmp_path / "contract.json").read_text())
+    assert json.loads((tmp_path / "contract.json").read_text())["settings_version"] == "1.0.0"
     assert SILVER_STAGE_DEPENDENCIES["renewables_atlite"] == ("basemaps", "atb_subset")
     with pytest.raises(ValueError, match="exactly one OCC, GCC"):
         stage.gold_tables(

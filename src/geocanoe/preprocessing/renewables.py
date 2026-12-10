@@ -183,7 +183,12 @@ def production_regions(basemap, boundary, provinces):
 
 
 def select_costs(settings, root):
-    """Resolve exact ATB 2025 selectors; retain native USD2023 and audit source rows."""
+    """Expand base crosswalk templates into configured ATB design selectors.
+
+    The input WIND_GEN row carries shared metadata and a reference design;
+    multi-design modes resolve each T1-T4 representative independently. Costs
+    retain native USD2023 and their exact source rows for audit.
+    """
     if (
         settings.get("resource_representation", "one_option_per_region")
         != "one_option_per_region"
@@ -611,6 +616,7 @@ def gold_tables(annual, crosswalk, costs, settings, output):
             "currency": cost_currency,
             "currency_conversion": currency,
             "investment_cost_components": ["OCC", "GCC"],
+            "settings_version": settings.get("settings_version", "unversioned"),
             "model_hours": 8760,
             "capacity_bounds": {
                 "enabled": capacity_input is not None,
@@ -813,6 +819,23 @@ def renewable_export_settings(settings, output):
     return exported
 
 
+def validate_wind_resource_identity(record, settings):
+    """Require provenance for the package curves actually used in conversion.
+
+    Historical local T1 hashes in older manifests are not physical inputs and
+    are ignored. They cannot substitute for missing package provenance.
+    """
+    if record["sources"].get("wind_designs") != package_identity(settings):
+        raise ValueError(
+            "Wind design inputs changed or package provenance is missing; "
+            "rerun Silver conversion."
+        )
+    if record["weather_year"] != settings["weather_year"]:
+        raise ValueError(
+            "Physical resource inputs changed; rerun Silver rather than just parameter exports."
+        )
+
+
 def refresh_parameter_exports(output, settings_path=None):
     """Re-export Gold parameters without rerunning unchanged weather/CF conversion."""
     root = find_project_root()
@@ -828,18 +851,7 @@ def refresh_parameter_exports(output, settings_path=None):
         "land_exclusion", {"policy": {"enabled": False}}
     ) != land.source_identity(settings, root):
         raise ValueError("Land exclusion inputs changed; rerun Silver conversion.")
-    bundle = root / settings["wind_resource_dir"]
-    design_hashes = package_identity(settings)
-    if record["sources"].get("wind_designs", design_hashes) != design_hashes:
-        raise ValueError("Wind design inputs changed; rerun Silver conversion.")
-    if (
-        record["weather_year"] != settings["weather_year"]
-        or record["sources"]["curve"] != sha256(bundle / "T1_curve.csv")
-        or record["sources"]["specs"] != sha256(bundle / "T1_specs.yaml")
-    ):
-        raise ValueError(
-            "Physical resource inputs changed; rerun Silver rather than just parameter exports."
-        )
+    validate_wind_resource_identity(record, settings)
     months = sorted(output.glob("month_??.nc"))
     if len(months) != 12:
         raise ValueError("Require twelve complete monthly profiles.")
@@ -878,6 +890,7 @@ def refresh_parameter_exports(output, settings_path=None):
         output / "canoe_wind_class_mapping.csv", index=False
     )
     record["parameter_export"] = {
+        "settings_version": settings.get("settings_version", "unversioned"),
         "settings_sha256": sha256(settings_path),
         "crosswalk_sha256": sha256(root / settings["technology_crosswalk"]),
         "adapter_sha256": sha256(__file__),
@@ -969,12 +982,9 @@ def run_renewables_build(
         (m, f) for m in range(1, 13) for f in FEATURE_VARIABLES
     }:
         raise ValueError("Expected exactly one request per month/feature.")
-    bundle = root / settings["wind_resource_dir"]
     identities = {
         "settings": sha256(settings_path),
         "crosswalk": sha256(root / settings["technology_crosswalk"]),
-        "curve": sha256(bundle / "T1_curve.csv"),
-        "specs": sha256(bundle / "T1_specs.yaml"),
         "physical": sha256(physical.__file__),
         "stage": sha256(__file__),
         "wind_assignment": sha256(Path(__file__).with_name("wind_assignment.py")),
@@ -1142,7 +1152,7 @@ def run_renewables_build(
             result, coverage = physical.convert(
                 cutout,
                 regions,
-                bundle,
+                None,  # Curves come from the pinned turbine-models package.
                 settings["technology"],
                 land_weights=land_weights,
                 resource_assignment=resource_assignment,
@@ -1204,6 +1214,7 @@ def run_renewables_build(
             output / "manifest.json",
             {
                 "run_id": run_id,
+                "settings_version": settings.get("settings_version", "unversioned"),
                 "sources": identities,
                 "resolution_km": resolution,
                 "provinces": provinces,

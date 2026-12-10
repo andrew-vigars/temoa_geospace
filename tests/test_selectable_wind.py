@@ -67,7 +67,7 @@ def test_physical_designs_use_distinct_curves_and_shared_land(monkeypatch):
 
 
 def test_package_curves_match_designs_and_moderate_costs():
-    settings = tomllib.loads((ROOT / "config/renewables/canada.toml").read_text())
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
     settings["technology"]["wind_representation"] = "selectable_t1_t2_t3"
     crosswalk, costs = stage.select_costs(settings, ROOT)
     assert set(crosswalk.tech) == {
@@ -90,8 +90,51 @@ def test_package_curves_match_designs_and_moderate_costs():
     assert set(fallback.tech) == {"WIND_GEN", "SOLAR_GEN"}
 
 
+def test_default_designs_have_distinct_source_curves_and_normalized_responses():
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
+    identity = package_identity(settings)
+    assert set(identity["files"]) == {"T1", "T2", "T3", "T4"}
+    assert len({item["curve_sha256"] for item in identity["files"].values()}) == 4
+    responses = []
+    for design in identity["files"]:
+        curve = turbine_config(None, design)
+        # Compare sub-rated responses on a common wind-speed grid. Merely
+        # changing a reused curve's name, rating, or hub height is insufficient.
+        responses.append(np.interp(
+            [5.0, 8.0, 10.0], curve["V"][:-1], curve["POW"][:-1],
+        ) / curve["P"])
+    for i, response in enumerate(responses):
+        for other in responses[i + 1:]:
+            assert not np.allclose(response, other)
+
+
+def test_parameter_refresh_ignores_historical_local_t1_hashes():
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
+    assert "wind_resource_dir" not in settings
+    record = {
+        "weather_year": settings["weather_year"],
+        "sources": {"wind_designs": package_identity(settings)},
+    }
+    stage.validate_wind_resource_identity(record, settings)
+    record["sources"].update(curve="obsolete local CSV hash", specs="obsolete local YAML hash")
+    stage.validate_wind_resource_identity(record, settings)
+    del record["sources"]["wind_designs"]
+    with pytest.raises(ValueError, match="package provenance is missing"):
+        stage.validate_wind_resource_identity(record, settings)
+
+
+@pytest.mark.parametrize("design", ["T1", "T2", "T3", "T4"])
+def test_parameter_refresh_rejects_changed_active_curve(design):
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
+    identity = package_identity(settings)
+    identity["files"][design]["curve_sha256"] = "changed"
+    record = {"weather_year": settings["weather_year"], "sources": {"wind_designs": identity}}
+    with pytest.raises(ValueError, match="Wind design inputs changed"):
+        stage.validate_wind_resource_identity(record, settings)
+
+
 def test_shared_wind_gold_bounds_and_schema(tmp_path):
-    settings = tomllib.loads((ROOT / "config/renewables/canada.toml").read_text())
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
     settings["technology"]["wind_representation"] = "selectable_t1_t2_t3"
     crosswalk, costs = stage.select_costs(settings, ROOT)
     assumptions = tmp_path / "capacity.csv"
@@ -156,7 +199,7 @@ def test_shared_wind_gold_bounds_and_schema(tmp_path):
 
 
 def test_selectable_wind_requires_shared_bounds(tmp_path):
-    settings = tomllib.loads((ROOT / "config/renewables/canada.toml").read_text())
+    settings = tomllib.loads((ROOT / "config/renewables/atlite.toml").read_text())
     settings["technology"]["wind_representation"] = "selectable_t1_t2_t3"
     crosswalk, costs = stage.select_costs(settings, ROOT)
     with pytest.raises(ValueError, match="shared capacity"):
