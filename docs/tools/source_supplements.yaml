@@ -1,5 +1,19 @@
 # Hand-authored supplement to registry/geospatial_sources.yaml, used by gen_sources.py.
 # Keys are source IDs from the registry. Chapter numbers refer to docs/geospatial/data-processing.
+gem_ggit_gas_pipelines:
+  slug: gem-gas-pipelines
+  description: >-
+    Pinned October 2026 Global Gas Infrastructure Tracker gas-pipeline source. Bronze verifies the tracked manual package; Silver selects Canadian or study-intersecting projects and maps continuous source parts to shared-boundary corridor evidence.
+  used_in: [3, 10, 11]
+  fields: >-
+    Original project identifiers, operating status, route accuracy, ownership attributes and multipart route geometry. Silver preserves original source-part identity before clipping and records eligibility reasons.
+  silver_stages: [existing_ng_pipelines, existing_ng_row]
+  update: >-
+    Preserve the pinned package. A new release needs a separately reviewed snapshot, checksums and attribution, explicit configuration support, rebuilt Silver evidence and affected Gold databases.
+  citation: >-
+    Global Energy Monitor. Global Gas Infrastructure Tracker, October 2026 release. CC BY 4.0. Preserve the original workbook Copyright sheet, package NOTICE and manifest hashes.
+  notes: >-
+    ROW evidence does not establish land rights, physical pipe reuse or existing capacity. Gold selects the cost policy independently; see ../../existing-ng-row-integration.md.
 nrcan_land_cover_2020:
   slug: nrcan-land-cover-2020
   description: >-

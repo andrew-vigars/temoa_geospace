@@ -1,10 +1,10 @@
 # 12. Gold: technologies, costs and scenarios
 
-*Layer: Gold. Code: [schema/build.py](../../../src/geocanoe/schema/build.py) (`rebuild_technology_table`,
+*Layer: Gold. Code: [schema/build.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/schema/build.py) (`rebuild_technology_table`,
 `rebuild_node_efficiency`, `rebuild_input_splits`, `rebuild_node_costs`, `rebuild_cost_invest_eos`,
 `rebuild_storage_*`, `rebuild_static_supporting_tables`),
 `geocanoe.schema.carbon`, `geocanoe.schema.renewables`,
-`geocanoe.config.model_config`. Inputs: [registry/](../../../registry): `techs.csv`, `commodities.csv`,
+`geocanoe.config.model_config`. Inputs: [registry/](https://github.com/andrew-vigars/temoa_geospace/tree/geo-dev/registry): `techs.csv`, `commodities.csv`,
 `generation_efficiency.csv`, `transport_techs.csv`, `model.toml`, `scenarios/*.toml`.*
 
 > **Draft status.** Conventions are in [00-conventions.md](../../conventions.md). This chapter is the
@@ -132,7 +132,7 @@ by the period length. Cumulative targets are divided by it.
 | 1 | One 25-year period and one annual representative year. Renewable Silver retains hourly and monthly diagnostics, but Gold encodes annual capacity factors only. | Weather variability informs annual energy availability, not hourly adequacy, ramps, storage dispatch or resource-demand coincidence. **[cite-method]** |
 | 2 | Conversion efficiencies and input splits are fixed constants in a CSV and in code. | Derivation (stoichiometry, plant data) is not recorded. E.g. `GSL_PLANT` hydrogen input of 200 per unit output and `H2_PLANT` efficiency of 0.0195. **[cite-data]** **[confirm]** units of each efficiency. |
 | 3 | Cost constants (`a`, `b`, 1,000, 50, 500,000, 0.01, 0.0052, 2.7896) are inherited from an earlier model and are mostly unsourced. | **[cite-data]** Each needs a source or an "unvalidated legacy" label. |
-| 4 | Renewable costs have an audited CAD2020 conversion and the H₂ workbook is explicitly treated as already converted, but inherited legacy node, truck and analytic EOS costs remain incompletely labelled. | The shared converter fixes new renewable inputs, not every historical cost line. **[confirm]** the basis of inherited constants before system-cost comparisons. |
+| 4 | Renewable costs have an audited CAD2020 conversion and controlled H₂ engineering tables explicitly reproduce the workbook economic basis, but inherited legacy node, truck and analytic EOS costs remain incompletely labelled. | The shared converter fixes new renewable inputs, not every historical cost line. **[confirm]** the basis of inherited constants before system-cost comparisons. |
 | 5 | The discount rate and loan rate are both 3 %. | No sensitivity analysis is built in. **[cite-data]** |
 | 6 | `GSL_BACKUP` costs 500,000 per unit, as a penalty. | It serves as a slack technology, so demand is always satisfiable. Reported backup use indicates unmet synthetic supply. **[confirm]** |
 | 7 | Trucks have zero investment and no fleet capacity limits. | Truck transport capacity is unconstrained apart from per-km variable cost. |

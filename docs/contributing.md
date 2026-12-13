@@ -5,6 +5,9 @@
 Separate implementation, generated artifacts and documentation decisions into
 coherent commits. Do not commit raw downloads, processed model databases or
 solver outputs unless a project policy explicitly requires a small fixture.
+The pinned GEM pipeline source package and prepared H2 engineering tables are
+explicitly tracked controlled inputs. Preserve their manifests, attribution and
+checksum-addressed bytes; see [ROW integration](existing-ng-row-integration.md).
 
 ## Update documentation with the model
 

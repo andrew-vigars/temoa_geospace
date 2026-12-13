@@ -1,7 +1,7 @@
 # 4. Study area, basemap grid and region graph
 
 *Layer: Silver. Code: `geocanoe.geospatial.basemaps`, `geocanoe.geospatial.adjacency`.
-Silver orchestration: [execution/silver.py](../../../src/geocanoe/execution/silver.py) (stages `B1`, `G1`).*
+Silver orchestration: [execution/silver.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/execution/silver.py) (stages `B1`, `G1`).*
 
 > **Draft status.** Statements below are taken from the code as read on the
 > `geo-dev` branch. Items marked **[confirm]** are behaviours inferred from code
@@ -36,7 +36,7 @@ The prepared [NRN road layer](../data-sources/statcan-nrn.md) selected by
 ## 4.3 Configuration
 
 Set in the `[study_area]`, `[basemaps]` and `[adjacency]` blocks of the build
-profile (e.g. [sample_build_profile.toml](../../../config/build_profiles/sample_build_profile.toml)).
+profile (e.g. [sample_build_profile.toml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/config/build_profiles/sample_build_profile.toml)).
 
 | Parameter | Sample value | Meaning |
 |---|---|---|

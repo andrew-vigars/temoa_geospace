@@ -1,6 +1,6 @@
 # 16. Known assumptions and limitations
 
-> **Draft status.** This chapter consolidates chapters 3–15 and the "Current limitations" list in the [README](../../../README.md), using the same five categories as the CANOE electricity
+> **Draft status.** This chapter consolidates chapters 3–15 and the "Current limitations" list in the [README](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/README.md), using the same five categories as the CANOE electricity
 > documentation. The exhaustive per-line list is generated in [open items](../../open-items.md).
 
 ## 16.1 How to read the model's credibility
@@ -20,7 +20,7 @@ many economic and engineering numbers are inherited from an earlier model and ar
 
 | Limitation | Chapter |
 |---|---|
-| Regions are square cells retained by centroid, so coastal and border coverage is approximate and results depend on resolution and alignment | [4](04-basemap-and-graph.md) |
+| Regions are square cells retained by centroid or eligible NRN road overlap; coastal and border coverage remains approximate and depends on resolution and alignment | [4](04-basemap-and-graph.md) |
 | Rook (4-neighbour) adjacency only; no diagonal links | [4](04-basemap-and-graph.md) |
 | Pipelines and trucks move along straight centroid-to-centroid corridors; impedance and road eligibility are evaluated on that single line | [5](05-road-network.md), [6](06-pipeline-impedance.md) |
 | Pipelines follow candidate corridors with impedance, not least-cost paths over a continuous surface | [6](06-pipeline-impedance.md) |
@@ -28,7 +28,7 @@ many economic and engineering numbers are inherited from an earlier model and ar
 | Storage mapped onshore only; any overlap makes a cell accessible | [7](07-co2-storage.md) |
 | Demand is concentrated at population-centre hubs | [8](08-gasoline-demand.md) |
 | Points snap to cells within 2× resolution (100 km at 50 km), with an interactive exclusion prompt | [11](11-gold-spatial-mapping.md) |
-| Rail, marine, and existing gas pipeline or transmission infrastructure are not represented | README |
+| Rail and marine transport are absent; existing gas routes supply ROW evidence, not reusable pipe capacity. Existing transmission lines are not mapped, and transmission is disabled by default | [ROW integration](../../existing-ng-row-integration.md), README |
 | Renewable siting uses categorical land exclusions and uniform deployment densities; no elevation, slope, offshore-depth, interconnection or parcel-level screen | [renewable workflow](../../renewables_silver.md) |
 
 ### Temporal
@@ -59,7 +59,7 @@ many economic and engineering numbers are inherited from an earlier model and ar
 | One hydrogen-derived cost curve for H₂, CO₂, methanol and gasoline pipelines | [10](10-pipeline-cost-models.md) |
 | Impedance factors (9.0, density bands) are inherited and unvalidated; Aboriginal Lands are a cost, not a legal constraint | [6](06-pipeline-impedance.md) |
 | Cost constants (fixed investment, CO₂ capture cost, backup cost, EOS parameters) are inherited and mostly unsourced | [12](12-gold-technology-cost-scenario.md) |
-| Renewable costs now use an auditable CAD2020 conversion and the H₂ workbook is an explicit pass-through, but inherited legacy node/truck/EOS costs remain incompletely sourced and labelled | [15](15-unit-conventions.md) |
+| Renewable costs use an auditable CAD2020 conversion and Python H₂ engineering tables reproduce the explicit workbook economic basis, but inherited legacy node/truck/EOS costs remain incompletely sourced and labelled | [15](15-unit-conventions.md) |
 | Truck investment is zero; truck cost representation is incomplete | [10](10-pipeline-cost-models.md), README |
 | The named net-zero comparison stores a chosen fraction of included point-source emissions; it is not a whole-system net-zero constraint | [12](12-gold-technology-cost-scenario.md) |
 
@@ -70,10 +70,10 @@ many economic and engineering numbers are inherited from an earlier model and ar
 | Rolling sources (NRN, NHN, Aboriginal Lands, fuel sales) can change between downloads; retrieval dates not yet recorded | [3](03-bronze-acquisition.md), [Part B](../data-sources/index.md) |
 | Legacy site table (LCOE, `max_elec`) has undocumented origin and unlabelled electricity-potential units | [9](09-emissions-and-site-inputs.md) |
 | The supply-anchor registry is partly map-inferred | [8](08-gasoline-demand.md) |
-| Cost workbook sources not recorded | [10](10-pipeline-cost-models.md) |
+| H₂ equations and workbook conventions are documented and numerically checked, but parity does not validate their engineering applicability or generalization to other commodities | [engineering model](../../h2-pipeline-engineering-model.md) |
 | Generated Silver and Gold products are not committed even though multiple build profiles are | [2](02-configuration-and-setup.md) |
 | Basemap, adjacency, road and snapping logic remain less directly tested than newer renewables, carbon-policy and provenance contracts | [4](04-basemap-and-graph.md), [5](05-road-network.md), [11](11-gold-spatial-mapping.md) |
-| Temoa v4 consumed from a personal fork pending an upstream PR; Gurobi licence needed | [13](13-temoa-execution.md) |
+| Temoa v4 is pinned to a personal fork pending upstream integration; the generated starter selects Gurobi and requires its licence, while HiGHS is available through Temoa | [13](13-temoa-execution.md) |
 
 ## 16.3 Most consequential choices
 

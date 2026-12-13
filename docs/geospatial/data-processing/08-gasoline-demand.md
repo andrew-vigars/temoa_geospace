@@ -2,7 +2,7 @@
 
 *Layer: Bronze → Silver → Gold. Code: `geocanoe.acquisition.gasoline_demand`,
 `geocanoe.preprocessing.gasoline_demand` (Silver stages `D1`–`D3`), Gold `rebuild_demand`.
-Controlled input: [registry/gasoline_supply_anchors.csv](../../../registry/gasoline_supply_anchors.csv).*
+Controlled input: [registry/gasoline_supply_anchors.csv](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/gasoline_supply_anchors.csv).*
 
 > **Draft status.** Conventions are in [00-conventions.md](../../conventions.md).
 

@@ -1,7 +1,7 @@
 # 13. Temoa execution and provenance
 
-*Layer: Solve. Code: [execution/run.py](../../../src/geocanoe/execution/run.py), [execution/batch.py](../../../src/geocanoe/execution/batch.py),
-[execution/temoa_backend.py](../../../src/geocanoe/execution/temoa_backend.py), `execution/temoa_config.py`.
+*Layer: Solve. Code: [execution/run.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/execution/run.py), [execution/batch.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/execution/batch.py),
+[execution/temoa_backend.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/execution/temoa_backend.py), `execution/temoa_config.py`.
 CLI: `geocanoe-init-temoa-config`, `geocanoe-run`, `geocanoe-batch`. Configuration: generated/local solver TOMLs and `config/batch_profiles/*.toml`.*
 
 > **Draft status.** Conventions are in [00-conventions.md](../../conventions.md).

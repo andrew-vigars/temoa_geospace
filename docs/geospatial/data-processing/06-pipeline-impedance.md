@@ -3,7 +3,7 @@
 *Layer: Silver, consumed in Gold. Code: `geocanoe.geospatial.aboriginal_lands`,
 `population_impedance`, `nhn_impedance`, `hydrography`, `pipeline_impedance`,
 `pipeline_edge_impedance`. Silver stages `H1`, `H2`, `A0`, `P0`, `I1`.
-Penalty assumptions: [registry/pipeline_impedance_penalties.yaml](../../../registry/pipeline_impedance_penalties.yaml).*
+Penalty assumptions: [registry/pipeline_impedance_penalties.yaml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/pipeline_impedance_penalties.yaml).*
 
 > **Draft status.** Conventions are in [00-conventions.md](../../conventions.md).
 
@@ -134,7 +134,7 @@ Gold sets the multiplier to 1.0 for every edge when `impedance_scope = "none"`.
 
 ## 6.6 Repository text out of date
 
-[registry/pipeline_impedance_sources.yaml](../../../registry/pipeline_impedance_sources.yaml)
+[registry/pipeline_impedance_sources.yaml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/pipeline_impedance_sources.yaml)
 states `status: research_only_not_consumed` and says impedance is "not implemented"
 for each source. The code, `model_workflow.md` and the penalties file show that
 impedance is implemented and consumed by Gold. **[stale]**

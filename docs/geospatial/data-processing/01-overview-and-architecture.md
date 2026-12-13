@@ -1,14 +1,14 @@
 # 1. Architecture and the Temoa boundary
 
-> **Draft status.** Derived from [scripts/model_workflow.md](../../../scripts/model_workflow.md),
+> **Draft status.** Derived from [scripts/model_workflow.md](../../model-workflow.md),
 > the README, and the code on `geo-dev`.
 
 ## 1.1 Layers
 
 | Layer | CLI | Orchestrator | Responsibility | Output |
 |---|---|---|---|---|
-| Bronze | `geocanoe-build-bronze` | `execution/bronze.py` | Download and register raw sources | `data_files/raw/` |
-| Silver | `geocanoe-build-silver` | `execution/silver.py` (18 stages) | Spatial processing, evidence products, and renewable resource/capacity bundles | `data_files/processed/*` |
+| Bronze | `geocanoe-build-bronze` | `execution/bronze.py` | Acquire or verify 17 raw-source stages | `data_files/raw/` |
+| Silver | `geocanoe-build-silver` | `execution/silver.py` | Spatial processing, ROW evidence, controlled costs, and renewable resource/capacity bundles | `data_files/processed/*` |
 | Gold | `geocanoe-build-schema` | `schema/build.py` | Encode Silver + assumptions as a Temoa v4 SQLite | `data_files/processed/schema/gold_*.sqlite` + manifest |
 | Solve | `geocanoe-run`, `geocanoe-batch` | `execution/run.py`, `batch.py`, `temoa_backend.py` | Run Temoa on the Gold database | `output_files/` run directories |
 | Analysis | `geocanoe-export`, `geocanoe-map` | `analysis/` | Decode solved outputs | Excel, Folium HTML |
@@ -36,11 +36,11 @@ backend source.
 | Objective, constraints, MILP for piecewise-EOS capacity, solver and MIP gap | Temoa |
 | Result tables (`Output*`), logs | Temoa, then GeoCANOE analysis decodes them |
 
-## 1.3 Gold has two jobs
+## 1.3 Gold responsibilities
 
 1. **Spatial-to-model mapping**: canonical node and edge regions, snapping
    point inputs to nodes, restricting truck links to road-enabled edges,
-   applying Silver impedance multipliers to pipeline costs.
+   applying Silver impedance multipliers and ROW evidence to pipeline costs.
 2. **Non-spatial model assumptions** from `registry/model.toml` and
    `registry/scenarios/*.toml`: time horizon (2025–2050, one period), discount
    and loan rate, emissions pricing, absolute or point-source-fraction storage

@@ -2,12 +2,6 @@
 
 [**GeoCANOE Documentation**](https://andrew-vigars.github.io/temoa_geospace/)
 
-Conventional gasoline price acquisition and normalization: see the maintained
-[Bronze/Silver fuel-price workflow](docs/canoe_fuel_silver.md).
-Gold now maps those prices to conventional supply; national 0%, 20%, and 100%
-synthetic requirements are described in the [gasoline scenario guide](docs/synthetic-gasoline-share.md).
-Pytest scratch artifacts are written under the ignored `.tmp/pytest/` directory.
-
 Geospatial-CANOE extends the CANOE/TEMOA energy-system modelling framework with
 a modular Canadian geospatial data, schema, execution, and analysis pipeline.
 It assembles spatial networks, energy demand, renewable-resource profiles,
@@ -68,13 +62,19 @@ The candidate release includes:
 
 - execution against an installed, pinned TEMOA v4 package, with solver
   configuration generated from the active TEMOA installation;
-- fifteen orchestrated Bronze acquisition stages, including national land
+- seventeen orchestrated Bronze acquisition and verification stages, including national land
   cover, protected areas, existing wind and solar facilities, ERA5 weather,
-  ATB technology data, economics, hydrography, roads, emissions, and storage;
+  ATB technology data, economics, hydrography, roads, emissions, storage,
+  conventional fuel prices, and the pinned GEM gas-pipeline source;
 - an Atlite-based national wind and solar workflow with auditable land
   exclusions, regional capacity bounds, hourly profiles, ATB 2025 technology
   options, and resource-assigned T1-T4 wind designs;
 - shared currency conversion and inflation policy targeting CAD2020 costs;
+- controlled Python H2 engineering inputs and independently fitted greenfield
+  and no-ROW CAPEX curves, with shared-boundary GEM corridor evidence and
+  scenario-selected ROW and spatial penalty policies;
+- conventional gasoline-price normalization and national synthetic-gasoline
+  share scenarios;
 - explicit carbon-flow accounting, minimum-storage and emissions-price policy
   modes, and P50 geological-storage capacity bounds;
 - stronger run identities, manifests, contracts, provenance, diagnostics, and
@@ -86,6 +86,8 @@ Before tagging, update `pyproject.toml` and `src/geocanoe/__init__.py` together,
 regenerate the dependency lock if required, verify the installed TEMOA revision,
 run linting and the agreed test suite, and confirm a representative end-to-end
 build and solve. This README does not itself declare the release published.
+The pre-release documentation commit leaves the package at `0.7.0`; the
+coordinated version bump, tag and upstream PR follow as separate steps.
 
 ## Current capabilities
 
@@ -93,7 +95,7 @@ The workflow currently supports:
 
 - configurable Canadian study areas defined by province and territory;
 - geographic grids in EPSG:4326 and projected grids in EPSG:3347;
-- centroid-based cell retention and rook adjacency;
+- centroid-based cell retention with eligible NRN road-corridor rescue, and rook adjacency;
 - orchestrated Bronze acquisition for boundaries, Aboriginal Lands, roads,
   hydrography, emissions, geological-storage evidence, renewable siting,
   weather, ATB technology data, and economics;
@@ -117,7 +119,11 @@ The workflow currently supports:
 - shared CAD2020 currency and inflation conversion with versioned source data;
 - explicit carbon accounting with optional minimum-storage targets or
   atmospheric emissions prices;
-- topology-independent hydrogen-pipeline cost preprocessing and curve fitting;
+- controlled Python H2 pipeline engineering tables, workbook parity verification,
+  and topology-independent greenfield/no-ROW curve fitting;
+- existing natural-gas route catalogs and shared-boundary corridor evidence for
+  configurable ROW CAPEX policies;
+- conventional gasoline prices and configurable national synthetic supply shares;
 - graph-based pipeline, truck, and optional electricity-transmission links;
 - schema encoding into a CANOE/TEMOA SQLite database;
 - timestamped single-scenario execution with archived inputs, solved databases, provenance records, and Excel exports;
@@ -174,7 +180,7 @@ Geospatial-CANOE/
 │   │   ├── nrn/
 │   │   ├── protected_areas/
 │   │   └── residential/              Census DA boundaries and population table
-│   ├── models/                    Controlled engineering and cost workbooks
+│   ├── models/                    Controlled engineering TOML, prepared CSVs and reference workbooks
 │   │   └── cost_models/
 │   ├── processed/                 Durable workflow checkpoints
 │   │   ├── basemaps/
@@ -206,7 +212,7 @@ Geospatial-CANOE/
 │
 ├── src/
 │   └── geocanoe/
-│       ├── acquisition/           Fifteen orchestrated Bronze acquisition modules
+│       ├── acquisition/           Seventeen orchestrated Bronze acquisition/verification modules
 │       │   └── co2_storage.py     Local CanCO₂ release acquisition
 │       ├── analysis/              Folium maps and output-table exports
 │       ├── config/                Build-profile parsing and validation
@@ -508,6 +514,7 @@ Installation also provides the canonical workflow commands:
 
 | Command | Purpose |
 | --- | --- |
+| `geocanoe-configure` | Open the Silver, Gold, and TEMOA configuration interface |
 | `geocanoe-build-bronze` | Acquire Bronze source data |
 | `geocanoe-build-silver` | Validate and build Silver products |
 | `geocanoe-build-schema` | Encode a Gold CANOE/TEMOA database |
@@ -844,8 +851,10 @@ transmission_enabled = false
 ```
 
 This omits transmission technologies, exchange processes, and costs from Gold;
-local electricity supply remains available. The default is `true`, including for
-older configuration files. Silver evidence is reusable across both settings.
+local electricity supply remains available. The default is `false`, including for
+older configuration files. Enable it explicitly with `transmission_enabled = true`
+for exploratory scenarios; transmission costs remain unvalidated. Silver evidence
+is reusable across both settings.
 
 After building Bronze, run `geocanoe-configure` to open the unified interface for
 Silver construction, Gold scenarios, and TEMOA run configuration. Use `--tab gold`
@@ -1091,7 +1100,7 @@ data_files/processed/nhn/preview/*.png
 
 ### Raw acquisition
 
-The preferred entry point coordinates all fifteen registered Bronze stages:
+The preferred entry point coordinates all seventeen registered Bronze stages:
 
 ```bash
 geocanoe-build-bronze
@@ -1117,7 +1126,15 @@ python -m geocanoe.acquisition.solar_facilities
 python -m geocanoe.acquisition.era5_renewables
 python -m geocanoe.acquisition.atb
 python -m geocanoe.acquisition.economics
+python -m geocanoe.acquisition.fuel_supply
+python -m geocanoe.acquisition.gem_pipelines
 ```
+
+`gem_pipelines` verifies the tracked October 2026 source package in place; it
+does not scrape or download GEM. `fuel_supply` imports a complete EIA response
+through the configured CANOE_CLOUD source. See the
+[ROW integration](docs/existing-ng-row-integration.md) and
+[fuel-price workflow](docs/canoe_fuel_silver.md) for source and cache requirements.
 
 Primary outputs:
 
@@ -1433,6 +1450,45 @@ may coexist when they encode different investment components. The current
 generated pipeline layer uses ``cost_invest_eos`` for its piecewise
 economies-of-scale CAPEX curve.
 
+### Existing natural-gas ROW and controlled H2 costs
+
+The sample build profile enables GEM pipeline evidence. Bronze verifies the
+tracked source package; Silver catalogs eligible source parts and flags existing
+graph corridors where the same continuous part occupies both cells and crosses
+their shared boundary. It adds no transport edges or existing capacity.
+
+H2 engineering assumptions live in
+`data_files/models/cost_models/transport/h2_pipeline.toml`. Its prepared CSVs are
+tracked controlled inputs. After changing assumptions, explicitly prepare a new
+dataset before running Silver:
+
+```powershell
+python -m geocanoe.costs.pipelines.h2.engineering --prepare-model
+```
+
+Silver verifies the fixed observations and fits greenfield and no-ROW cost curves
+independently. Excel remains a pinned numerical reference and is not needed for
+the default build. Gold validates evidence and cost-bundle checksums.
+
+The committed Gold defaults select `row_cost_model = "no_row_curve"` and
+`row_penalty_policy = "retain"`. Component-derived savings vary with diameter;
+the separate `multiplier` mode never stacks its discount with that curve.
+`override` removes spatial penalties from eligible ROW CAPEX only, preserving
+the selected OPEX policy. A profile with ROW disabled requires a scenario with
+`row_cost_model = "none"`.
+
+See [ROW integration](docs/existing-ng-row-integration.md) for filters, evidence,
+scenario overlays and UI controls, and the
+[engineering model](docs/h2-pipeline-engineering-model.md) for equations,
+workbook parity and remaining assumptions. Evidence does not establish usable
+land rights or physical pipe reuse.
+
+Conventional gasoline supply and synthetic share constraints are documented in
+the [fuel-price workflow](docs/canoe_fuel_silver.md) and
+[gasoline scenario guide](docs/synthetic-gasoline-share.md). Renewable runs use
+dated directories, reuse existing source identities and expose completion
+history; see [renewable outputs](docs/renewables_silver.md).
+
 ### Single-scenario execution
 
 Scenarios can exclude individual transport technologies while retaining other
@@ -1650,7 +1706,7 @@ raw acquisition
 silver preprocessing
     ├── legacy inputs
     ├── emissions
-    ├── H2 pipeline capacity-cost processing
+    ├── verified prepared H2 greenfield/no-ROW cost observations
     ├── H2 pipeline cost models
     ├── basemaps
     ├── gasoline proxy allocation and basemap mapping
@@ -1658,6 +1714,7 @@ silver preprocessing
     ├── pipeline edge impedance
     ├── hydrography and CO₂ storage evidence
     ├── adjacency
+    ├── existing NG pipeline catalog and shared-boundary ROW evidence
     ├── roads
     ├── road connectivity
     └── renewable land eligibility, resource assignment, profiles, and bounds
@@ -1701,6 +1758,7 @@ data_files/processed/co2_storage/
 data_files/processed/graph/
 data_files/processed/nhn/
 data_files/processed/pipeline_impedance/
+data_files/processed/existing_ng_row/
 data_files/processed/nrn/
 data_files/processed/road_connectivity/
 data_files/processed/gasoline_demand/
@@ -1722,7 +1780,8 @@ The current transport infrastructure formulation uses piecewise capacity-cost se
 ## Current limitations
 
 - centroid retention and rook adjacency are the primary implemented basemap and neighbourhood methods;
-- rail, marine, and existing natural-gas infrastructure are not yet encoded as dedicated transport layers;
+- rail and marine transport are not implemented; existing natural-gas routes
+  supply ROW evidence, not reusable pipe capacity or legal land rights;
 - pipeline routing follows candidate graph corridors with configurable
   Aboriginal Lands, population-density, and hydrography cost impedance rather
   than least-cost pathfinding over a continuous routing surface;
@@ -1751,7 +1810,8 @@ Priority extensions include:
 - commodity-specific CO₂, hydrogen, fuel, and natural-gas pipeline cost models;
 - geological CO₂ injectivity and rate constraints, offshore storage, DAC,
   BECCS, and additional carbon-management pathways;
-- rail, marine, reused natural-gas corridors, and expanded electricity transmission;
+- rail and marine transport, physical reuse of existing gas pipelines, and
+  validated electricity-transmission costs;
 - e-diesel, e-SAF, and e-methanol pathways;
 - multi-period optimization, representative time slices, and multi-year weather
   sensitivity;

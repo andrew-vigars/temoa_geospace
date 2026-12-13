@@ -33,6 +33,11 @@ Data Sources / Processing & Assumptions / Final Data structure.
 
 - [Renewable Silver and Gold representation](renewables_silver.md)
 - [Economic conversion and provenance](economics.md)
+- [H2 pipeline engineering model](h2-pipeline-engineering-model.md)
+- [Existing natural-gas ROW integration and cost policies](existing-ng-row-integration.md)
+- [Conventional fuel-price acquisition and normalization](canoe_fuel_silver.md)
+- [Synthetic-gasoline share scenarios](synthetic-gasoline-share.md)
+- [Solved-map region selections and scoped exports](region_selections.md)
 - [Facility-carbon accounting](emissions-accounting.md)
 - [Geographic Bronze additions](geographic_bronze.md)
 - [ATB Bronze acquisition](atb_bronze.md) and [CANOE_CLOUD source preference](canoe_cloud_source.md)

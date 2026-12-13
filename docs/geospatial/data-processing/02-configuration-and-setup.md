@@ -1,9 +1,9 @@
 # 2. Configuration and setup
 
 *Code: `geocanoe.config` (`project_config.py`, `model_config.py`, `_toml.py`), `geocanoe.paths`.
-Files: [config/build_profiles/](../../../config/build_profiles), [config/renewables/](../../../config/renewables),
-[registry/model.toml](../../../registry/model.toml), [registry/scenarios/](../../../registry/scenarios),
-[config/batch_profiles/](../../../config/batch_profiles).*
+Files: [config/build_profiles/](https://github.com/andrew-vigars/temoa_geospace/tree/geo-dev/config/build_profiles), [config/renewables/](https://github.com/andrew-vigars/temoa_geospace/tree/geo-dev/config/renewables),
+[registry/model.toml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/model.toml), [registry/scenarios/](https://github.com/andrew-vigars/temoa_geospace/tree/geo-dev/registry/scenarios),
+[config/batch_profiles/](https://github.com/andrew-vigars/temoa_geospace/tree/geo-dev/config/batch_profiles).*
 
 > **Draft status.** Conventions are in [conventions](../../conventions.md).
 
@@ -39,7 +39,7 @@ Rules enforced by `model_config.py`:
 
 ## 2.3 Build-profile reference
 
-Defined by the committed profiles in [config/build_profiles/](../../../config/build_profiles), including the always-resolvable sample and national renewable profiles.
+Defined by the committed profiles in [config/build_profiles/](https://github.com/andrew-vigars/temoa_geospace/tree/geo-dev/config/build_profiles), including the always-resolvable sample and national renewable profiles.
 
 | Block | Key parameters | Chapter |
 |---|---|---|
@@ -63,7 +63,7 @@ Defined by the committed profiles in [config/build_profiles/](../../../config/bu
 
 ## 2.4 Global model settings reference
 
-Defined in [registry/model.toml](../../../registry/model.toml). Full table in [12](12-gold-technology-cost-scenario.md) section 12.2.
+Defined in [registry/model.toml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/model.toml). Full table in [12](12-gold-technology-cost-scenario.md) section 12.2.
 
 ## 2.5 Paths and layout
 

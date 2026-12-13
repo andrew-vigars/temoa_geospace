@@ -56,6 +56,7 @@ nav:
           - Overview: geospatial/index.md
           - Data Sources:
               - Catalogue: geospatial/data-sources/index.md
+              - GEM gas pipelines: geospatial/data-sources/gem-gas-pipelines.md
               - 2020 Land Cover of Canada: geospatial/data-sources/nrcan-land-cover-2020.md
               - CPCAD 2025: geospatial/data-sources/eccc-cpcad-2025.md
               - Canadian Wind Turbine Database: geospatial/data-sources/nrcan-wind-turbines.md
@@ -105,6 +106,11 @@ nav:
       - Renewable Silver and Gold: renewables_silver.md
       - ERA5 previews: era5_previews.md
       - Shared cost conversion policy: economics.md
+      - H2 pipeline engineering model: h2-pipeline-engineering-model.md
+      - Existing natural-gas ROW: existing-ng-row-integration.md
+      - Conventional fuel prices: canoe_fuel_silver.md
+      - Synthetic gasoline scenarios: synthetic-gasoline-share.md
+      - Region selections and exports: region_selections.md
       - Emissions accounting: emissions-accounting.md
       - CANOE_CLOUD external source: canoe_cloud_source.md
   - Model Development:

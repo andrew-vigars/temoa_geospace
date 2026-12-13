@@ -23,6 +23,7 @@ def test_committed_registry_covers_current_bronze_stages() -> None:
     registry = GeospatialSourceRegistry(REGISTRY_PATH, repo_root=PROJECT_ROOT)
 
     assert registry.list_ids() == (
+        "gem_ggit_gas_pipelines",
         "nrcan_land_cover_2020",
         "eccc_cpcad_2025",
         "nrcan_wind_turbines_snapshot_20261023",
@@ -41,7 +42,10 @@ def test_committed_registry_covers_current_bronze_stages() -> None:
     assert tuple(
         registry.get(source_id)["acquisition"]["stage"]
         for source_id in registry.list_ids()
-    ) == tuple(stage for stage in BRONZE_STAGE_ORDER if stage != "economics")
+    ) == tuple(
+        stage for stage in BRONZE_STAGE_ORDER
+        if stage not in {"economics", "fuel_supply"}
+    )  # These domains maintain their own source configuration and manifests.
 
 
 def test_committed_registry_resolves_nhn_source() -> None:

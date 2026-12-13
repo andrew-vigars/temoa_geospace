@@ -17,5 +17,11 @@ The workflow uses four durable data layers:
 4. **Runs** solve an isolated Gold copy and archive configuration, provenance,
    diagnostics and results.
 
+Current workflows include national wind and solar resources, ATB technology
+costs, CAD2020 economic normalization, conventional and synthetic gasoline
+scenarios, explicit carbon accounting, and geological-storage capacity bounds.
+Existing natural-gas routes provide evidence for optional ROW CAPEX policies;
+they do not establish usable land rights or reusable pipe capacity.
+
 Start with [GeoCANOE, CANOE and Temoa](canoe-and-temoa.md) for the ownership
 boundary, then read [Model architecture](model-architecture.md) for the pipeline.

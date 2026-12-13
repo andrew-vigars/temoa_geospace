@@ -1,6 +1,6 @@
 # 15. Unit conventions
 
-*Code: unit strings written by [schema/build.py](../../../src/geocanoe/schema/build.py) and the cost modules;
+*Code: unit strings written by [schema/build.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/schema/build.py) and the cost modules;
 `geocanoe.diagnostics.input.units` (the unit gate); shared economic conversion in
 `geocanoe.costs.economics`. Temoa setting: `check_units` in the selected solver TOML.*
 
@@ -60,7 +60,12 @@ Whether the node costs, truck costs and pipeline costs are in the same currency 
 
 - `registry/economics.toml` declares **CAD2020 dollars** as the target for supported conversions: source-year FX first, then the Canadian GDP implicit price index.
 - Renewable ATB costs use that converter and preserve source rows, factors and provenance in the Silver contract and Gold manifest.
-- Pipeline costs are passed through as already converted **CAD2020** values from the H₂ workbook; the registry explicitly prevents a second conversion, but the workbook's embedded conversion has not been independently reconciled.
+- Pipeline costs use controlled Python engineering observations in **CAD2020**;
+  the default `workbook_reproduction` mode explicitly reproduces the pinned
+  workbook's exchange rate and GDP ratios. The optional `shared_policy` mode
+  uses the common converter and intentionally changes workbook parity. No
+  second conversion is applied to prepared observations. See the
+  [engineering model](../../h2-pipeline-engineering-model.md).
 - The source of the LCOE currency (CAD or USD, which year) is not recorded ([9](09-emissions-and-site-inputs.md)).
 - Discounting uses a 3 % social rate and a 3 % loan rate ([12](12-gold-technology-cost-scenario.md)), treating all cost streams as the same real-dollar basis.
 - Legacy LCOE, capture, truck and analytic EOS constants are not automatically converted merely because the shared converter exists.

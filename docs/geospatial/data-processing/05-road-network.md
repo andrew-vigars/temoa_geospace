@@ -86,7 +86,7 @@ over water. This does not add ferry connections or force road-enabled edges.
 
 ## 5.5 Handoff to Gold
 
-[schema/build.py](../../../src/geocanoe/schema/build.py) loads
+[schema/build.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/schema/build.py) loads
 `*_road_edge_connections.csv` and `*_road_edges.gpkg` for the method named in
 `schema.road_connection_method`, and builds `valid_road_edge_regions` (around
 line 1951). Truck efficiency, variable-cost and investment rows are written

@@ -14,7 +14,7 @@ resource-assigned T1/T2/T3/T4 wind, ATB OCC + GCC investment costs, and tracking
 PV with ILR 1.32. New run manifests and Gold export contracts record
 `settings_version` alongside the existing settings checksum. The previous
 settings are preserved unchanged as `*_old.toml` reference snapshots; see
-[the settings inventory](../config/renewables/README.md).
+[the settings inventory](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/config/renewables/README.md).
 
 Current builds and parameter refreshes checksum the selected `turbine-models`
 curves and specifications. Local historical T1 snapshot files are not inputs
@@ -255,8 +255,8 @@ not the complete wind-design inventory. Its T1 input row is expanded to the
 configured designs when costs are selected. Production uses each design's own
 packaged NREL curve for T1, T2, T3, and T4; it does not map the T1 curve onto the
 other designs. The local T1 CSV/YAML are historical provenance snapshots. See
-[the registry guide](../registry/renewables/README.md) and
-[the complete curve inventory](../registry/renewables/resources/README.md).
+[the registry guide](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/renewables/README.md) and
+[the complete curve inventory](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/renewables/resources/README.md).
 
 - Verify all 36 Bronze requests before conversion; Silver makes no CDS calls.
 - Verify the ATB subset checksum and exact selectors. The local crosswalk uses

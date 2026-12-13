@@ -22,6 +22,7 @@ supp = yaml.safe_load((docs / "tools" / "source_supplements.yaml").read_text(enc
 
 # Build-profile keys that govern each source.
 CONFIG_KEYS = {
+    "gem_ggit_gas_pipelines": "`[existing_ng_row]` in the Silver profile; Gold `[pipeline_costs]` ROW options",
     "nrcan_land_cover_2020": "`[renewables.land_exclusion]` via the selected renewables settings",
     "eccc_cpcad_2025": "`[renewables.land_exclusion]` via the selected renewables settings",
     "nrcan_wind_turbines_snapshot_20261023": "Bronze inventory only; not yet consumed by Silver",

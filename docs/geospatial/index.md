@@ -26,6 +26,6 @@ Includes the [controlled project inputs](data-sources/controlled-inputs.md) that
 
 ## Where the line sits between pre-processing and Temoa
 
-Temoa begins at one call, `TemoaSequencer(config).start()`, in [temoa_backend.py](../../src/geocanoe/execution/temoa_backend.py). It receives a Gold SQLite database and a Temoa TOML file.
+Temoa begins at one call, `TemoaSequencer(config).start()`, in [temoa_backend.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/execution/temoa_backend.py). It receives a Gold SQLite database and a Temoa TOML file.
 Everything upstream, including the construction of the Gold database, is GeoCANOE pre-processing. Details in
 [chapter 1](data-processing/01-overview-and-architecture.md).

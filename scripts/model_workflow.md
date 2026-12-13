@@ -18,6 +18,10 @@ The active implementation now lives under `src/geocanoe/`, while the files under
 the package-native implementation modules together with the CLI wrappers used to
 launch them.
 
+The diagram emphasizes the spatial and transport path. National renewables,
+ATB/economics and fuel-price stages are documented in the linked domain guides;
+`geocanoe-build-bronze --help` lists all 17 Bronze stages.
+
 ```mermaid
 flowchart TD
 
@@ -46,6 +50,7 @@ flowchart TD
         A6["nhn.py<br/>National Hydro Network hydrography"]
         A7["emissions.py<br/>2024 large-facility emissions data"]
         A8["co2_storage.py<br/>Acquire selected local CanCO₂ release"]
+        A9["gem_pipelines.py<br/>Verify pinned manual GEM pipeline source"]
     end
 
     BRONZE --> A1
@@ -56,6 +61,7 @@ flowchart TD
     BRONZE --> A6
     BRONZE --> A7
     BRONZE --> A8
+    BRONZE --> A9
 
     subgraph RAW["Raw and controlled inputs"]
         R1["Boundary shapefile<br/>data_files/raw/basemaps/"]
@@ -67,9 +73,10 @@ flowchart TD
         R6["Emissions CSV and GeoJSON<br/>data_files/raw/emissions/"]
         R7["Legacy site CSV for LCOE and electricity attributes"]
         R8["Technology, commodity, efficiency, and transport CSVs"]
-        R9["CANOE/TEMOA SQL schema and baseline SQLite"]
-        R10["Controlled H2 pipeline cost workbook<br/>data_files/models/cost_models/"]
+        R9["Installed TEMOA v4 database schema contract"]
+        R10["Controlled H2 engineering TOML and prepared CSVs<br/>data_files/models/cost_models/"]
         R11["CanCO₂ release family and selection marker<br/>data_files/raw/canco2_storage/"]
+        R12["Pinned GEM source package<br/>data_files/raw/existing_natural_gas_pipelines/"]
     end
 
     A1 --> R1
@@ -80,6 +87,7 @@ flowchart TD
     A6 --> R5
     A7 --> R6
     A8 --> R11
+    A9 --> R12
 
     %% =====================================================================
     %% Silver preprocessing
@@ -90,8 +98,9 @@ flowchart TD
         D2["geocanoe.preprocessing.gasoline_demand<br/>Allocate provincial gasoline sales"]
         D3["geocanoe.preprocessing.gasoline_demand<br/>Map proxy demand onto every basemap"]
         E1["geocanoe.emissions.facilities<br/>Clean facility emissions"]
-        C1["geocanoe.costs.pipelines.h2.capacity_costs<br/>Normalize H2 pipeline capacity-cost data"]
-        C2["geocanoe.costs.pipelines.h2.cost_models<br/>Fit/select H2 pipeline cost models"]
+        C1["geocanoe.costs.pipelines.h2.capacity_costs<br/>Verify and incorporate prepared H2 observations"]
+        C2["geocanoe.costs.pipelines.h2.cost_models<br/>Fit greenfield and no-ROW curves independently"]
+        ROW1["geocanoe.geospatial.existing_ng_row<br/>Catalog source parts and map shared-boundary evidence"]
         B1["geocanoe.geospatial.basemaps<br/>Build regular study-area grids"]
         A0["geocanoe.geospatial.aboriginal_lands<br/>Build Aboriginal Lands impedance evidence"]
         P0["geocanoe.geospatial.population_impedance<br/>Build population-density impedance evidence"]
@@ -152,6 +161,10 @@ flowchart TD
     BP --> G1
     G1 --> GP["Graph nodes and edges<br/>data_files/processed/graph/"]
     GP --> I1
+    R12 --> ROW1
+    BP --> ROW1
+    GP --> ROW1
+    ROW1 --> ROWP["ROW catalog, edge evidence and manifests<br/>data_files/processed/existing_ng_row/{build-id}/"]
     A0 --> I1
     P0 --> I1
     H2 --> I1
@@ -192,11 +205,12 @@ flowchart TD
     LP --> S3
     EP --> S3
     CP --> S4
+    ROWP --> S1
     R8 --> S4
     R9 --> S4
 
     S1 --> S2 --> S3 --> S4 --> S5
-    S5 --> DB["CANOE_geospatial_<basemap>_<road_layer>_<method>.sqlite<br/>data_files/processed/schema/"]
+    S5 --> DB["gold_{build-id}_{scenario-id}_{fingerprint}_{barcode}.sqlite<br/>data_files/processed/schema/"]
 
     %% =====================================================================
     %% Model execution

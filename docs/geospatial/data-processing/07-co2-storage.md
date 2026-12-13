@@ -2,7 +2,7 @@
 
 *Layer: Bronze → Silver → Gold. Code: `geocanoe.acquisition.co2_storage`,
 `geocanoe.geospatial.co2_storage` (Silver stage `S0`), Gold storage helpers in
-[schema/build.py](../../../src/geocanoe/schema/build.py).*
+[schema/build.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/schema/build.py).*
 
 > **Draft status.** Conventions are in [00-conventions.md](../../conventions.md).
 

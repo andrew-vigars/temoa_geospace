@@ -1,7 +1,7 @@
 # 3. Bronze: raw data acquisition
 
-*Layer: Bronze. Code: [execution/bronze.py](../../../src/geocanoe/execution/bronze.py) (orchestration),
-`geocanoe.acquisition.*` (one module per source), [registry/geospatial_sources.yaml](../../../registry/geospatial_sources.yaml)
+*Layer: Bronze. Code: [execution/bronze.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/execution/bronze.py) (orchestration),
+`geocanoe.acquisition.*` (one module per source), [registry/geospatial_sources.yaml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/geospatial_sources.yaml)
 (inventory). CLI: `geocanoe-build-bronze`.*
 
 > **Draft status.** Conventions are in [00-conventions.md](../../conventions.md). The per-source
@@ -21,6 +21,8 @@ selected with `--stages`, for example `geocanoe-build-bronze --stages aboriginal
 
 | Stage | Module | Acquires | Raw location |
 |---|---|---|---|
+| `gem_pipelines` | `acquisition/gem_pipelines.py` | Verifies the tracked, manually supplied GEM October 2026 pipeline package in place | `data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/` |
+| `fuel_supply` | `acquisition/fuel_supply.py` | Complete EIA AEO response imported through the configured CANOE_CLOUD source | `data_files/raw/fuel_supply/` |
 | `land_cover` | `acquisition/land_cover.py` | NRCan 2020 national land-cover raster and catalogue metadata | `data_files/raw/geography/land_cover/2020/` |
 | `protected_areas` | `acquisition/protected_areas.py` | ECCC CPCAD 2025 archive, geodatabase, dictionary and metadata | `data_files/raw/geography/protected_areas/2025/` |
 | `wind_turbines` | `acquisition/wind_turbines.py` | Hash-pinned Canadian Wind Turbine Database capture | `data_files/raw/geography/wind_turbines/snapshot-2026-10-23/` |
@@ -37,9 +39,11 @@ selected with `--stages`, for example `geocanoe-build-bronze --stages aboriginal
 | `atb` | `acquisition/atb.py` | Complete ATB Electricity 2025 v1.0.0 summary, preferring a compatible verified cache with official fallback | `data_files/raw/atb/2025/v1.0.0/` |
 | `economics` | `acquisition/economics.py` | Pinned StatCan GDP index and CANOE currency-exchange source snapshots | `data_files/raw/economics/` |
 
-Two inputs are **not** acquired by Bronze and are controlled files in the repository:
-the H2 pipeline cost workbook (`data_files/models/cost_models/…/h2_pipeline_costs_master_v2.xlsx`,
-chapter 10) and the legacy site table `data_files/old_files/sites_full.csv` (chapter 9).
+Controlled inputs outside Bronze include the H2 engineering TOML and prepared
+CSVs under `data_files/models/cost_models/transport/` (chapter 10), its pinned
+Excel verification reference, and the legacy site table
+`data_files/old_files/sites_full.csv` (chapter 9). H2 CSV preparation is explicit;
+Silver verifies those inputs rather than reading the workbook.
 
 ## 3.3 Acquisition mechanics
 
@@ -69,7 +73,7 @@ family, writing `selected_release.txt` to record the selection.
 
 ## 3.4 The source registry
 
-[registry/geospatial_sources.yaml](../../../registry/geospatial_sources.yaml) (schema v2) is the canonical inventory of Bronze sources. Each source records publisher,
+[registry/geospatial_sources.yaml](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/registry/geospatial_sources.yaml) (schema v2) is the canonical inventory of Bronze sources. Each source records publisher,
 licence, URLs, acquisition module, refresh policy, release model, Bronze root and named artifacts. Silver stages resolve their inputs through it, so the registry is
 both documentation and configuration.
 
@@ -87,7 +91,7 @@ Aboriginal Lands, StatCan fuel sales) serve the current release at a stable URL.
 | 2 | The fuel-sales table is requested for a fixed year in the Silver profile (`sales_year`), but the file itself is rolling. | The table at download time must contain that year. |
 | 3 | The English-language NRN is the only one used. | The French GeoPackages are catalogued but ignored. |
 | 4 | The CanCO₂ release is chosen as the lexicographically newest timestamp unless an exact file is given. | A newer release can change storage evidence without any GeoCANOE change. **[confirm]** which release is used for published results. |
-| 5 | Raw data is not committed to the repository (`data_files/raw/`). | Reproducing a build requires the exact cached payload or a verified re-download; rolling distributions may differ. |
+| 5 | Raw downloads are ignored except for the explicitly tracked GEM pipeline source package. | Other sources require the exact cached payload or a verified re-download; rolling distributions may differ. |
 | 7 | The wind-turbine and solar-facility captures are inventory/validation inputs only. | They do not currently alter renewable eligibility, profiles, costs or Gold capacity limits. |
 | 8 | ERA5 uses 2018 as the shared model weather year. | One year is not a climatology; changing it requires coordinated demand/profile review and a full renewable rebuild. |
 | 6 | Licence terms are those of the publishers (Statistics Canada Open Licence, Open Government Licence - Canada). The CanCO₂ licence is "see acquired release metadata". | **[cite-data]** Confirm CanCO₂ terms and attribution before publishing derived products. |

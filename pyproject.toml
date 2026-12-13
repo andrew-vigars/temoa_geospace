@@ -8,8 +8,9 @@ addopts = "--basetemp=.tmp/pytest"
 
 [project]
 name = "geocanoe"
+# Bump with src/geocanoe/__init__.py after the v0.8.0 release checks.
 version = "0.7.0"
-description = "Reproducible geospatial data, model-building, and execution workflows for CANOE/TEMOA"
+description = "Canadian geospatial data, model construction, and reproducible execution for CANOE/TEMOA v4"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -38,6 +39,10 @@ dependencies = [
     "gurobipy==12.0.3",
     "temoa @ git+https://github.com/andrew-vigars/temoa.git@29f98f9f67f4645ff35f6a176933d86b2963e485",
 ]
+
+[project.urls]
+Documentation = "https://andrew-vigars.github.io/temoa_geospace/"
+Repository = "https://github.com/andrew-vigars/temoa_geospace"
 
 [project.optional-dependencies]
 renewables = ["atlite==0.7.0", "xarray==2026.9.0", "netCDF4==1.7.5", "dask==2026.8.0", "turbine-models==0.2.2"]

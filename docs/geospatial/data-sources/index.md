@@ -8,21 +8,22 @@ Part B of the geospatial documentation. Each profile gives the origin, the field
 
 | # | Source | Publisher | Licence | Release model | Refresh | Used in |
 |---|---|---|---|---|---|---|
-| 2 | [2020 Land Cover of Canada](nrcan-land-cover-2020.md) | Natural Resources Canada, CCRS/CCMEO | Open Government Licence - Canada | fixed_2020_observations_mutable_distribution | manual_new_snapshot_directory | ch. 3, 12 |
-| 3 | [Canadian Protected and Conserved Areas Database, 2025](eccc-cpcad-2025.md) | Environment and Climate Change Canada | Open Government Licence - Canada | dated_2025_release_mutable_distribution | manual_new_snapshot_directory | ch. 3, 12 |
-| 4 | [Canadian Wind Turbine Database, English capture 2026-10-23](nrcan-wind-turbines.md) | Natural Resources Canada, CanmetENERGY-Ottawa | Open Government Licence - Canada | irregular_mutable_distribution_captured_20261023 | manual_new_snapshot_directory | ch. 3 |
-| 5 | [Solar Asset Mapper, Q1 2024, version 1.0](transitionzero-solar-2024q1.md) | TransitionZero | CC BY-NC 4.0 | zenodo_record_11368204_version_1_0 | manual_new_snapshot_directory | ch. 3 |
-| 6 | [2021 Census provincial and territorial boundaries](statcan-boundaries.md) | Statistics Canada | Statistics Canada Open Licence | fixed_2021_census_release | manual | ch. 4, 8, 9 |
-| 7 | [2021 Census dissemination areas and population and dwelling counts](statcan-da-population.md) | Statistics Canada | Statistics Canada Open Licence | fixed_2021_census_release | manual | ch. 6, 8 |
-| 8 | [Provincial motor-fuel sales and 2021 population centres](statcan-fuel-sales-and-population-centres.md) | Statistics Canada | Statistics Canada Open Licence | rolling_annual_sales_fixed_2021_geography | manual | ch. 6, 8 |
-| 9 | [Aboriginal Lands of Canada Legislative Boundaries](nrcan-aboriginal-lands.md) | Natural Resources Canada | Open Government Licence - Canada | rolling_national_distribution | manual | ch. 6 |
-| 10 | [National Road Network](statcan-nrn.md) | Statistics Canada | Statistics Canada Open Licence | rolling_jurisdictional_distributions | manual | ch. 5, 11 |
-| 11 | [National Hydro Network - Hydrographic Features](nrcan-nhn.md) | Natural Resources Canada | Open Government Licence - Canada | rolling_national_distribution | manual | ch. 6 |
-| 12 | [Greenhouse gas emissions from large facilities - 2024](eccc-large-facility-ghg.md) | Environment and Climate Change Canada | Open Government Licence - Canada | fixed_annual_release | manual | ch. 9, 11 |
-| 13 | [Canada Geological Storage Unified Atlas](canco2-storage.md) | CanCO2 Storage project | See acquired release metadata | selected_local_timestamped_release | manual | ch. 7, 11 |
-| 14 | [ERA5 hourly single levels - Canada Census boundary extent 2018](copernicus-era5-renewables.md) | ECMWF / Copernicus Climate Change Service | See CDS dataset licence and accepted terms | monthly_hourly_reanalysis | immutable_request_cache | ch. 3, 12 |
-| 15 | [Electricity Annual Technology Baseline 2025 v1.0.0](atb-electricity-2025.md) | NREL / National Laboratory of the Rockies | See official ATB disclaimer and technical limitations | edition_and_revision | immutable_pinned_release | ch. 3, 12 |
-| 16 | [Controlled project inputs](controlled-inputs.md) | Project | n/a | Versioned in repository | Manual | ch. 8, 9, 10, 12 |
-| 17 | [Update procedures](update-procedures.md) | | | | | |
+| 2 | [Global Gas Infrastructure Tracker Gas Pipelines, October 2026](gem-gas-pipelines.md) | Global Energy Monitor | Creative Commons Attribution 4.0 International | immutable_original_payload_repackaged_zip | manual_new_snapshot_directory | ch. 3, 10, 11 |
+| 3 | [2020 Land Cover of Canada](nrcan-land-cover-2020.md) | Natural Resources Canada, CCRS/CCMEO | Open Government Licence - Canada | fixed_2020_observations_mutable_distribution | manual_new_snapshot_directory | ch. 3, 12 |
+| 4 | [Canadian Protected and Conserved Areas Database, 2025](eccc-cpcad-2025.md) | Environment and Climate Change Canada | Open Government Licence - Canada | dated_2025_release_mutable_distribution | manual_new_snapshot_directory | ch. 3, 12 |
+| 5 | [Canadian Wind Turbine Database, English capture 2026-10-23](nrcan-wind-turbines.md) | Natural Resources Canada, CanmetENERGY-Ottawa | Open Government Licence - Canada | irregular_mutable_distribution_captured_20261023 | manual_new_snapshot_directory | ch. 3 |
+| 6 | [Solar Asset Mapper, Q1 2024, version 1.0](transitionzero-solar-2024q1.md) | TransitionZero | CC BY-NC 4.0 | zenodo_record_11368204_version_1_0 | manual_new_snapshot_directory | ch. 3 |
+| 7 | [2021 Census provincial and territorial boundaries](statcan-boundaries.md) | Statistics Canada | Statistics Canada Open Licence | fixed_2021_census_release | manual | ch. 4, 8, 9 |
+| 8 | [2021 Census dissemination areas and population and dwelling counts](statcan-da-population.md) | Statistics Canada | Statistics Canada Open Licence | fixed_2021_census_release | manual | ch. 6, 8 |
+| 9 | [Provincial motor-fuel sales and 2021 population centres](statcan-fuel-sales-and-population-centres.md) | Statistics Canada | Statistics Canada Open Licence | rolling_annual_sales_fixed_2021_geography | manual | ch. 6, 8 |
+| 10 | [Aboriginal Lands of Canada Legislative Boundaries](nrcan-aboriginal-lands.md) | Natural Resources Canada | Open Government Licence - Canada | rolling_national_distribution | manual | ch. 6 |
+| 11 | [National Road Network](statcan-nrn.md) | Statistics Canada | Statistics Canada Open Licence | rolling_jurisdictional_distributions | manual | ch. 5, 11 |
+| 12 | [National Hydro Network - Hydrographic Features](nrcan-nhn.md) | Natural Resources Canada | Open Government Licence - Canada | rolling_national_distribution | manual | ch. 6 |
+| 13 | [Greenhouse gas emissions from large facilities - 2024](eccc-large-facility-ghg.md) | Environment and Climate Change Canada | Open Government Licence - Canada | fixed_annual_release | manual | ch. 9, 11 |
+| 14 | [Canada Geological Storage Unified Atlas](canco2-storage.md) | CanCO2 Storage project | See acquired release metadata | selected_local_timestamped_release | manual | ch. 7, 11 |
+| 15 | [ERA5 hourly single levels - Canada Census boundary extent 2018](copernicus-era5-renewables.md) | ECMWF / Copernicus Climate Change Service | See CDS dataset licence and accepted terms | monthly_hourly_reanalysis | immutable_request_cache | ch. 3, 12 |
+| 16 | [Electricity Annual Technology Baseline 2025 v1.0.0](atb-electricity-2025.md) | NREL / National Laboratory of the Rockies | See official ATB disclaimer and technical limitations | edition_and_revision | immutable_pinned_release | ch. 3, 12 |
+| 17 | [Controlled project inputs](controlled-inputs.md) | Project | n/a | Versioned in repository | Manual | ch. 8, 9, 10, 12 |
+| 18 | [Update procedures](update-procedures.md) | | | | | |
 
 Release models: *fixed* sources do not change; *rolling* sources serve the current release at a stable URL, so a later download may differ. Record the retrieval date for every rolling source.

@@ -12,6 +12,7 @@ from the selected profile and source configuration.
 | Graph | `data_files/processed/graph/` | Candidate exchange-region topology and physical distance |
 | Roads and connectivity | `data_files/processed/nrn/`, `road_connectivity/` | Truck-eligible links |
 | Pipeline impedance | `data_files/processed/pipeline_impedance/` | Effective pipeline cost distance |
+| Existing gas pipelines and ROW | `data_files/processed/existing_ng_row/<build_id>/catalog/` and `<basemap>/` | Source-part evidence and eligible corridor CAPEX policies |
 | Gasoline demand | `data_files/processed/gasoline_demand/` | Regional annual demand rows |
 | Facility emissions | `data_files/processed/emissions/` | Regional CO₂ capture availability |
 | Geological storage | `data_files/processed/co2_storage/` | Injection eligibility and optional P50 bounds |
@@ -20,6 +21,10 @@ from the selected profile and source configuration.
 Silver manifests and validation summaries are part of the model evidence. A
 file without its compatible profile, source identity and manifest should not be
 treated as a reproducible input.
+
+ROW evidence is matched to the exact basemap and graph. Cost bundles bind fitted
+greenfield and no-ROW curves to their controlled observations with checksums;
+Gold rejects stale or mixed inputs. See [ROW integration](../existing-ng-row-integration.md).
 
 ## Gold database
 

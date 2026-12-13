@@ -1,6 +1,6 @@
 # 11. Gold: spatial-to-model mapping
 
-*Layer: Gold. Code: [schema/build.py](../../../src/geocanoe/schema/build.py)
+*Layer: Gold. Code: [schema/build.py](https://github.com/andrew-vigars/temoa_geospace/blob/geo-dev/src/geocanoe/schema/build.py)
 (`build_canonical_links`, `attach_pipeline_cost_distances`, `snap_points_to_graph_nodes`,
 `build_site_attributes`, `rebuild_demand`, `rebuild_capacity_limits`,
 `rebuild_transport_efficiency`, storage eligibility helpers), plus
@@ -160,7 +160,7 @@ regions. `verify_exported_sqlite` re-opens the exported database.
 | 3 | Outlier handling is interactive (`input()` prompt). | A build cannot run unattended if outliers exist, and the exclusion decision is not recorded in the configuration. Record the decision in the manifest. **[confirm]** |
 | 4 | Electricity potential is **summed** per node, LCOE is **averaged** per node. | The mean LCOE is unweighted by capacity, so a node's LCOE need not reflect its potential. **[cite-method]** |
 | 5 | CO₂ emissions are encoded as an upper bound on `CO2_CAP` capacity, held constant across the period. | Capture cannot exceed the facility baseline. No growth or decline is applied. The only supported projection method is `constant`. |
-| 6 | Every graph edge is a candidate pipeline and transmission corridor. | There is no restriction by terrain, jurisdiction or existing infrastructure except through impedance. Existing gas pipelines and transmission lines are not represented (README limitations). |
+| 6 | Every graph edge is a candidate pipeline corridor and, when enabled, a transmission corridor. | Existing gas routes provide ROW CAPEX evidence without restricting topology or adding existing capacity. Transmission is disabled by default; existing transmission lines are not mapped. See [ROW integration](../../existing-ng-row-integration.md). |
 | 7 | Transport efficiency is exactly 1.0 on every edge. | No compressor energy, pipeline leakage or transmission losses. **[cite-method]** |
 | 8 | Each corridor is two directed Temoa exchange regions (`A-B`, `B-A`). Efficiency and operating-cost rows exist for both directions, but capacity is shared: capacity-driven EOS investment cost is attached to **one canonical orientation** per corridor (`canonicalize_capacity_cost_links`). | Installing capacity in either direction is paid for once. The Temoa convention `Ri-Rj` for exchange regions is native to Temoa (`temoa/components/geography.py`). Flow is directional, capacity is not. **[cite-method]** (Temoa documentation on inter-regional exchanges) |
 | 9 | `boundary_buffer_km` and `boundary_simplify_tolerance_km` are parsed and printed by `project_config.py` but no other module reads them (confirmed by a search of `src/`). | The profile comment says points up to this distance outside the study area remain eligible, but eligibility is actually decided by the province filter and the snap-distance limit. The options appear vestigial. **[confirm]** whether to remove them or reimplement. **[stale]** |
