@@ -8,8 +8,8 @@ addopts = "--basetemp=.tmp/pytest"
 
 [project]
 name = "geocanoe"
-# Bump with src/geocanoe/__init__.py after the v0.8.0 release checks.
-version = "0.7.0"
+# Keep synchronized with src/geocanoe/__init__.py.
+version = "0.8.0"
 description = "Canadian geospatial data, model construction, and reproducible execution for CANOE/TEMOA v4"
 readme = "README.md"
 requires-python = ">=3.12"

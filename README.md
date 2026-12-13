@@ -35,8 +35,8 @@ The `v0.7.0` tag marks the completed orchestration and scenario-management
 release. The current `geo-dev` branch is the `v0.8.0` release candidate. It
 completes the operational transition to TEMOA v4 and substantially expands the
 national data, renewable-resource, economic, carbon-policy, geological-storage,
-provenance, and documentation workflows. Package metadata intentionally remains
-at `0.7.0` until the release checks pass and the `v0.8.0` tag is created.
+provenance, and documentation workflows. Package metadata and the importable
+version are now `0.8.0`; the release tag and upstream PR are separate steps.
 
 | Version | Milestone |
 | --- | --- |
@@ -86,8 +86,14 @@ Before tagging, update `pyproject.toml` and `src/geocanoe/__init__.py` together,
 regenerate the dependency lock if required, verify the installed TEMOA revision,
 run linting and the agreed test suite, and confirm a representative end-to-end
 build and solve. This README does not itself declare the release published.
-The pre-release documentation commit leaves the package at `0.7.0`; the
-coordinated version bump, tag and upstream PR follow as separate steps.
+The coordinated version bump prepares `0.8.0` for review; it does not create
+a release tag or publish an upstream PR.
+
+The release-preparation checks use the maintainer's local TEMOA checkout; the
+portable TEMOA dependency pin is unchanged. Static typing is an outstanding
+release gate: the current `python -m mypy` run reports 93 errors across 22 files.
+Resolve or explicitly accept that typing debt before tagging; the version bump
+alone does not certify a clean release gate.
 
 ## Current capabilities
 
@@ -392,8 +398,7 @@ geocanoe-build-bronze --help
 
 Successful verification shows the `.venv` Python path, Python 3.12, the
 GeoCANOE version, an installed TEMOA path, and the Bronze command help without
-an import error. Until the v0.8.0 release-version files are updated, the
-candidate branch reports GeoCANOE `0.7.0`.
+an import error. The candidate branch reports GeoCANOE `0.8.0`.
 
 #### 7. Select `.venv` in Visual Studio Code
 
@@ -506,8 +511,8 @@ A successful installation should make the package importable without modifying `
 python -c "import geocanoe; print(geocanoe.__version__)"
 ```
 
-Until the release-version files are updated, the candidate branch prints
-`0.7.0`. A tagged `v0.8.0` release must print `0.8.0`; a mismatched tag,
+The candidate branch prints `0.8.0`. A tagged `v0.8.0` release must also print
+`0.8.0`; a mismatched tag,
 `pyproject.toml` version, and importable version is a release blocker.
 
 Installation also provides the canonical workflow commands:

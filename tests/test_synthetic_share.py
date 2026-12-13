@@ -35,12 +35,12 @@ def test_global_annual_cap_counts_backup_and_resets():
     db['demand'] = pd.DataFrame([dict(region='A', period=2025, commodity='d_gsl', demand=40),
                                  dict(region='B', period=2025, commodity='d_gsl', demand=60)])
     rebuild_national_synthetic_share(db, 2025, .2)
-    cap = db['limit_activity'].query('tech_or_group == @CONVENTIONAL_GROUP')
+    cap = db['limit_activity'].loc[db['limit_activity'].tech_or_group.eq(CONVENTIONAL_GROUP)]
     assert cap.region.tolist() == ['global']
     assert cap.activity.tolist() == [80]  # Annual, not multiplied by 25
     assert set(db['tech_group_member'].tech) == {'GSL_BACKUP'}
     rebuild_national_synthetic_share(db, 2025, 0)
-    assert db['limit_activity'].query('tech_or_group == @CONVENTIONAL_GROUP').empty
+    assert db['limit_activity'].loc[db['limit_activity'].tech_or_group.eq(CONVENTIONAL_GROUP)].empty
     assert db['tech_group_member'].empty
 
 
@@ -63,7 +63,8 @@ def test_solver_enforces_share_with_cheaper_conventional_supply(tmp_path, share)
     sequencer.start()
     model = sequencer.pf_solved_instance
     flows = model.v_flow_out_annual
-    by_tech = lambda tech: sum(value(flows[idx]) for idx in flows if idx[3] == tech)
+    def by_tech(tech):
+        return sum(value(flows[idx]) for idx in flows if idx[3] == tech)
     assert by_tech('GSL_BACKUP') == pytest.approx(1-share)
     assert by_tech('GSL_DEMAND') == pytest.approx(share)
 

@@ -13,6 +13,7 @@ from geocanoe.execution import bronze, silver
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_SCRIPTS = {
+    "geocanoe-configure": "geocanoe.execution.configure_workflow:main",
     "geocanoe-build-bronze": "geocanoe.execution.bronze:main",
     "geocanoe-build-silver": "geocanoe.execution.silver:main",
     "geocanoe-build-schema": "geocanoe.schema.build:main",

@@ -49,6 +49,7 @@ flexcache==0.3
 flexparser==0.4
 folium==0.20.0
 fonttools==4.59.0
+fsspec==2026.9.0
 fqdn==1.5.1
 geoarrow-rust-core==0.6.3
 geographiclib==2.1
@@ -181,6 +182,7 @@ PyUtilib==6.0.0
 pywin32==312
 pywinpty==3.0.5
 PyYAML==6.0.2
+pyyaml-include==2.2
 pyzmq==27.0.0
 rasterio==1.4.3
 referencing==0.36.2

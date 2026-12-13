@@ -100,9 +100,34 @@ def test_batch_still_rejects_missing_files(tmp_path: Path, missing: str) -> None
         validate_batch_runs([BatchRun(0, config, database, "standard_run", True)])
 
 
-def test_carbon_sweep_batch_order_and_inputs() -> None:
+def write_sweep_batch(tmp_path: Path, name: str, scenarios: list[str]) -> Path:
+    """Exercise sweep contracts without ignored study configs or databases."""
+    batch = tmp_path / "batch.toml"
+    lines = [f'[batch]\nname = "{name}"\ncontinue_on_failure = true\n'
+             'skip_completed = true\nretry_failed = false\n']
+    for scenario in scenarios:
+        database = tmp_path / f"{scenario}.sqlite"
+        database.touch()
+        config = tmp_path / f"{scenario}.toml"
+        config.write_text(
+            f'scenario = "{scenario}"\ninput_database = "{database.as_posix()}"\n',
+            encoding="utf-8",
+        )
+        lines.append(f'[[runs]]\nconfig = "{config.name}"\nenabled = true\n')
+    batch.write_text("\n".join(lines), encoding="utf-8")
+    return batch
+
+
+def test_carbon_sweep_batch_order_and_inputs(tmp_path: Path) -> None:
+    scenarios = [
+        f"quant_{method}_{level:03d}{suffix}"
+        for method, levels in [("target", [0, 25, 50, 75, 95, 100]),
+                               ("price", [0, 50, 100, 170, 250, 350])]
+        for suffix in ["", "_no_trucks"]
+        for level in levels
+    ]
     settings, runs = load_batch_config(
-        PROJECT_ROOT / "config" / "batch_profiles" / "carbon_sweeps.toml"
+        write_sweep_batch(tmp_path, "prov_quant_carbon_sweeps", scenarios)
     )
 
     assert settings.name == "prov_quant_carbon_sweeps"
@@ -118,13 +143,18 @@ def test_carbon_sweep_batch_order_and_inputs() -> None:
     ]
     assert len({run.database_path for run in runs}) == 24
     assert all(run.enabled for run in runs)
-    # Historical study databases may be removed; preserve its config contract.
-    assert all(run.config_path.is_file() for run in runs)
+    validate_batch_runs(runs)
 
 
-def test_hub_sweep_active_batch_order_and_inputs() -> None:
+def test_hub_sweep_batch_order_and_inputs(tmp_path: Path) -> None:
+    scenarios = [
+        f"quant_{family}_price_{price:03d}{suffix}"
+        for family in ["h2_off", "h2_metoh_off"]
+        for suffix in ["", "_no_trucks"]
+        for price in [0, 50, 100, 170, 250, 350]
+    ]
     settings, runs = load_batch_config(
-        PROJECT_ROOT / "config" / "batch_profiles" / "batch_run.toml"
+        write_sweep_batch(tmp_path, "prov_quant_hub_sweeps", scenarios)
     )
     assert settings.name == "prov_quant_hub_sweeps"
     assert settings.continue_on_failure is True
