@@ -455,6 +455,16 @@ are separated by `<build_id>/<grid_key>/<run_id>/`, with selected-run pointers
 per build/grid. Prepared ERA5 remains under `weather_cache/`; annual/monthly
 preview galleries live under `preview/<build>_<grid>_<run>/`. Ontario pilot and
 validation runs coexist under `prov-quant/`; national runs use `canada-vre/`.
+New run IDs use `YYYYMMDDTHHMMSSZ_<source-hash>` so folder names sort by
+first build start time in UTC. Identical inputs reuse their existing folder,
+including historical hash-only directories. The manifest retains the input
+identity as `source_hash` and records completion in `written_utc`.
+Each build/grid also has `build_history.csv`, ordered by manifest completion
+time, so historical runs can be dated without relocating their products.
+The historical `default-v1` directories and their previews were subsequently
+renamed using recorded completion times, or the wind-resource record time for
+an incomplete run. `run_path_migration.json` records their original paths and
+timestamp evidence; the selected-run pointer follows the renamed complete run.
 Changing the output location does not alter historical source hashes recorded
 in completed run manifests. Those hashes describe the settings at generation.
 

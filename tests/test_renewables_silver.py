@@ -1,4 +1,6 @@
 import json
+import csv
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +14,49 @@ from geocanoe.execution.silver import SILVER_STAGE_DEPENDENCIES
 from geocanoe.schema.renewables import apply_bundle, validate_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_dated_run_directory_reuses_identity_and_legacy_runs(tmp_path):
+    source_hash = "0123456789abcdef"
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    output = stage.renewable_run_directory(tmp_path, source_hash)
+    stamp, digest = output.name.split("_")
+    assert digest == source_hash
+    assert (
+        before
+        <= datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        <= datetime.now(timezone.utc)
+    )
+    output.mkdir()
+    assert stage.renewable_run_directory(tmp_path, source_hash) == output
+    assert stage.renewable_run_directory(tmp_path, "other").name.endswith("_other")
+    legacy = tmp_path / source_hash
+    legacy.mkdir()
+    assert stage.renewable_run_directory(tmp_path, source_hash) == legacy
+
+
+def test_build_history_orders_manifest_dates_for_legacy_and_dated_runs(tmp_path):
+    for name, info in [
+        ("aaa", {"run_id": "aaa", "written_utc": "2026-12-10T07:19:50+00:00"}),
+        (
+            "20261209T010000Z_zzz",
+            {
+                "run_id": "20261209T010000Z_zzz",
+                "source_hash": "zzz",
+                "written_utc": "2026-12-09T02:00:00+00:00",
+            },
+        ),
+    ]:
+        output = tmp_path / name
+        output.mkdir()
+        (output / "manifest.json").write_text(json.dumps(info), encoding="utf-8")
+    (tmp_path / "unfinished").mkdir()
+    stage.write_build_history(tmp_path)
+    with (tmp_path / "build_history.csv").open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["source_hash"] for row in rows] == ["zzz", "aaa"]
+    assert rows[1]["run_directory"] == "aaa"
+    assert rows[1]["completed_utc"] == "2026-12-10T07:19:50+00:00"
 
 
 @pytest.mark.parametrize("resolutions", [[], [10], [24.99], [25, 5], [np.nan]])

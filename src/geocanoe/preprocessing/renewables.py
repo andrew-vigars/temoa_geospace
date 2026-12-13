@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import csv
+from datetime import datetime, timezone
 import json
 import sqlite3
 from pathlib import Path
@@ -54,6 +56,43 @@ except ImportError:
     # Stage registration must not require optional weather libraries when disabled.
     xr = None
     physical = None
+
+
+def renewable_run_directory(parent, source_hash):
+    """Reuse an input identity; date new run directories in sortable UTC."""
+    parent = Path(parent)
+    legacy = parent / source_hash
+    if legacy.is_dir():
+        return legacy
+    matches = sorted(p for p in parent.glob(f"*_{source_hash}") if p.is_dir())
+    if matches:
+        return matches[0]
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return parent / f"{stamp}_{source_hash}"
+
+
+def write_build_history(parent):
+    """Expose manifest completion times without moving historical products."""
+    parent = Path(parent)
+    rows = []
+    for path in parent.glob("*/manifest.json"):
+        info = json.loads(path.read_text(encoding="utf-8"))
+        rows.append(
+            {
+                "completed_utc": info.get("written_utc", ""),
+                "run_directory": path.parent.name,
+                "source_hash": info.get("source_hash", info.get("run_id", "")),
+            }
+        )
+    rows.sort(key=lambda row: (row["completed_utc"], row["run_directory"]))
+    with (parent / "build_history.csv").open(
+        "w", newline="", encoding="utf-8"
+    ) as stream:
+        writer = csv.DictWriter(
+            stream, fieldnames=["completed_utc", "run_directory", "source_hash"]
+        )
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def validate_resolutions(resolutions):
@@ -1047,7 +1086,7 @@ def run_renewables_build(
             f"Renewables: ERA5 hashing completed in {perf_counter() - step:.1f}s",
             flush=True,
         )
-        run_id = identity(
+        source_hash = identity(
             {
                 "sources": identities,
                 "basemap": basemap_digest,
@@ -1055,7 +1094,10 @@ def run_renewables_build(
                 "raw": raw_identity,
             }
         )
-        output = root / settings["output_dir"] / config.build_id / key / run_id
+        output = renewable_run_directory(
+            root / settings["output_dir"] / config.build_id / key, source_hash
+        )
+        run_id = output.name
         output.mkdir(parents=True, exist_ok=True)
         if not land_preview_only:
             from geocanoe.preprocessing.renewables_preview import (
@@ -1215,6 +1257,7 @@ def run_renewables_build(
             output / "manifest.json",
             {
                 "run_id": run_id,
+                "source_hash": source_hash,
                 "settings_version": settings.get("settings_version", "unversioned"),
                 "sources": identities,
                 "resolution_km": resolution,
@@ -1236,6 +1279,7 @@ def run_renewables_build(
             },
         )
         hourly.close()
+        write_build_history(output.parent)
         if settings.get("previews", {}).get("monthly", True):
             from geocanoe.preprocessing.renewables_preview import build_previews
 
