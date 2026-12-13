@@ -12,6 +12,10 @@
 # gitignored. To create your own build profile, copy this file, choose a distinct
 # [profile].id, and adjust the study-area, basemap, road, and schema settings
 # to match your study.
+
+# Python H2 engineering assumptions; the workbook is used only for verification.
+[h2_pipeline_costs]
+model_config = "data_files/models/cost_models/transport/h2_pipeline.toml"
 #
 # This file is intended to be read by project_config.py and shared across:
 #
@@ -338,3 +342,10 @@ classes = []
 [renewables]
 enabled = false
 config = "config/renewables/atlite.toml"
+
+[existing_ng_row]
+enabled = true
+snapshot_id = "2026-10-1fce928e32c1"
+statuses = ["operating"]
+route_accuracy = ["medium", "high", "veryhigh"]
+minimum_line_length_m = 1.0

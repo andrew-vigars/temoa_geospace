@@ -1,0 +1,8 @@
+[scenario]
+id = "existing-ng-row"
+description = "Component-derived no-ROW CAPEX; retain spatial penalties"
+
+[pipeline_costs]
+impedance_scope = "eos_capex_only"
+row_cost_model = "no_row_curve"
+row_penalty_policy = "retain"

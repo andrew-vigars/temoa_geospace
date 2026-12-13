@@ -1,0 +1,4 @@
+Global Energy Monitor, Global Gas Infrastructure Tracker, October 2026 release.
+Copyright Global Energy Monitor. Distributed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+The original GeoJSON member bytes are unchanged. Only the archive container is repackaged.
+Original copyright notice and recommended citation are preserved in the pipeline workbook Copyright sheet.

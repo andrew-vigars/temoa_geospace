@@ -69,6 +69,7 @@ DATA_FILES = PROJECT_ROOT / "data_files"
 # =============================================================================
 
 STAGE_MODULE_NAMES: dict[str, str] = {
+    "gem_pipelines": "geocanoe.acquisition.gem_pipelines",
     "basemaps": "geocanoe.acquisition.basemaps",
     "residential": "geocanoe.acquisition.residential",
     "gasoline_demand": "geocanoe.acquisition.gasoline_demand",
@@ -88,6 +89,7 @@ STAGE_MODULE_NAMES: dict[str, str] = {
 }
 
 BRONZE_STAGE_ORDER = (
+    "gem_pipelines",
     "land_cover",
     "protected_areas",
     "wind_turbines",
@@ -281,6 +283,9 @@ def execute_bronze_stage(
     ValueError
         If ``stage_name`` is not a recognized bronze stage.
     """
+
+    if stage_name == "gem_pipelines":
+        return module.acquire_gem_pipelines()
 
     if stage_name == "basemaps":
         kwargs: dict[str, object] = {"overwrite": options.overwrite}

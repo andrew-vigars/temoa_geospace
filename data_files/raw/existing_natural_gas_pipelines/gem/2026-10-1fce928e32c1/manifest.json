@@ -1,0 +1,25 @@
+{
+  "source_id": "gem_ggit_gas_pipelines",
+  "snapshot_id": "2026-10-1fce928e32c1",
+  "release_label": "2026-10",
+  "acquisition_mode": "manual_import",
+  "source_url": "https://globalenergymonitor.org/projects/global-gas-infrastructure-tracker/",
+  "citation": "Global Energy Monitor, Global Gas Infrastructure Tracker, October 2026 release.",
+  "license": "CC-BY-4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0/",
+  "original_download": {
+    "filename": "GEM-GGIT-Gas-Pipelines-2026-10.zip",
+    "sha256": "e2defb79fe02d9feb8dffd9baa86e08c8eee0d91624ce92b70d0ea74ce94ba78"
+  },
+  "geojson_payload": {
+    "upstream_member": "GEM-GGIT-Gas-Pipelines-2026-10-gis/GEM-GGIT-Gas-Pipelines-2026-10.geojson",
+    "packaged_member": "pipelines.geojson",
+    "sha256": "1fce928e32c1aeb6adbf4b1d835fa45f22a32bd54c52e9c66b00470a9146a608"
+  },
+  "acquired_at": null,
+  "repackaging_only": true,
+  "files": {
+    "pipelines.geojson.zip": "eab5f00c87c0d7c5fd697a75d2df090ca2a5e1b6fc8ecbce5a06e35acdcdd066",
+    "GEM-GGIT-Gas-Pipelines-2026-10.xlsx": "3d0e297186e9a60932748f14b2e261fb44502b48410f1bde3eee4b1b61afc3af"
+  }
+}

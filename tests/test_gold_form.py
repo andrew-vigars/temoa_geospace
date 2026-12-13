@@ -131,6 +131,11 @@ def test_ui_defaults_to_model_and_previews_without_building(monkeypatch, tmp_pat
     window.withdraw()
     try:
         app = configurator(window, ROOT, ROOT / 'registry/model.toml')
+        assert app.variables['row_cost_model'].get() == 'no_row_curve'
+        app.variables['row_penalty_policy'].set('override')
+        _, row_cases = app.validated()
+        assert row_cases[0]['document']['pipeline_costs']['row_penalty_policy'] == 'override'
+        app.variables['row_penalty_policy'].set('retain')
         assert app.variables['transmission'].get() is False
         app.variables['transmission'].set(True)
         _, transmission_cases = app.validated()

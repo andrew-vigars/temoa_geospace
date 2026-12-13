@@ -1,6 +1,35 @@
 schema_version: 2
 
 sources:
+  - id: gem_ggit_gas_pipelines
+    kind: vector_dataset
+    domain: existing_ng_row
+    publisher: Global Energy Monitor
+    title: Global Gas Infrastructure Tracker Gas Pipelines, October 2026
+    licence: Creative Commons Attribution 4.0 International
+    catalogue_url: https://globalenergymonitor.org/projects/global-gas-infrastructure-tracker/
+    acquisition:
+      stage: gem_pipelines
+      module: geocanoe.acquisition.gem_pipelines
+      refresh_policy: manual_new_snapshot_directory
+      release_model: immutable_original_payload_repackaged_zip
+    bronze:
+      root: data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1
+      primary_artifact: pipelines
+      artifacts:
+        pipelines:
+          path: pipelines.geojson.zip
+          format: zipped_geojson
+          source_crs: EPSG:4326
+        workbook:
+          path: GEM-GGIT-Gas-Pipelines-2026-10.xlsx
+          format: xlsx
+        manifest:
+          path: manifest.json
+          format: json
+        notice:
+          path: NOTICE.txt
+          format: text
   - id: nrcan_land_cover_2020
     kind: raster_dataset
     domain: land_cover

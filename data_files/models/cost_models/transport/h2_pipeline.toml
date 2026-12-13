@@ -1,0 +1,104 @@
+schema_version = 1
+model_version = "transition_accelerator_workbook_v2_python_v1"
+default_variant = "greenfield"
+reference_workbook = "data_files/models/cost_models/transport/master_files/h2_pipeline_costs_master_v2.xlsx"
+reference_sha256 = "d7e68e060272b9e8642192306d9d416b7018a318ad23733ddc22d80ada15b63b"
+pipeline_source = "https://transitionaccelerator.ca/wp-content/uploads/2023/06/The-Techno-Economics-of-Hydrogen-Pipelines-v2.pdf"
+compression_source = "https://transitionaccelerator.ca/wp-content/uploads/2023/06/The-Techno-Economics-of-Hydrogen-Compression.pdf"
+diameters_in = [8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32]
+
+[normalization]
+# Excel constructs its total OPEX observations by accumulating each design's
+# per-capacity rate over successive capacity increments (right-endpoint sum).
+opex_method = "cumulative_right_endpoint"
+
+[economics]
+# Exact Excel reproduction; source 2009 USD pipe / 2019 CAD compressor.
+# The workbook uses 2019 FX to convert 2009 USD. Keep this explicit, not silently
+# equivalent to the shared source-year FX policy. shared_policy is also supported.
+method = "workbook_reproduction"
+usd_per_cad = 0.75
+gdp_2009 = 88.5
+gdp_2019 = 103.3
+gdp_2020 = 105.0
+
+[pipeline]
+segment_length_km = 250.0
+base_temperature_k = 288.7
+base_pressure_kpa = 101.325
+inlet_pressure_kpa = 7000.0
+outlet_pressure_kpa = 2800.0
+inlet_elevation_m = 2.0
+outlet_elevation_m = 1.0
+flowing_temperature_k = 288.7
+compressibility = 1.03
+specific_gravity = 0.0696
+friction_factor = 0.0094
+density_kg_per_sm3 = 0.0834
+days_per_year = 365.0
+yield_strength_mpa = 483.0
+design_factor = 0.72
+location_factor = 1.0
+joint_factor = 1.0
+temperature_factor = 1.0
+# Excel E48:E60 adds ONE wall thickness, despite its prose saying twice.
+# Set to 2 only in a separately named, non-reproduction configuration.
+outside_diameter_wall_factor = 1.0
+flow_coefficient = 0.0011494
+elevation_coefficient = 0.0684
+km_per_mile = 1.609
+hydrogen_cost_multiplier = 1.1
+material_coefficient = 63027.0
+material_exponent = 0.0697
+labor_polynomial = [-51.393, 43523.0, 16171.0]
+miscellaneous_polynomial = [303.13, 12908.0, 123245.0]
+row_polynomial = [-9e-13, 4417.1, 164241.0]
+indirect_capex_fraction = 0.4
+annual_labor_hours = 8760.0
+labor_capacity_kg_per_day = 100000.0
+labor_exponent = 0.25
+labor_rate_cad2019_per_hour = 49.6
+indirect_labor_fraction = 0.5
+insurance_fraction = 0.01
+property_tax_fraction = 0.01
+permitting_fraction = 0.001
+maintenance_fraction = 0.005
+
+[compressor]
+# The calculation sheet uses 0.002, not the 0.002016 on its assumptions sheet.
+molar_mass_kg_per_mol = 0.002
+heat_capacity_ratio = 1.405
+compressibility = 1.03
+gas_constant_j_per_mol_k = 8.314
+suction_temperature_k = 289.0
+suction_pressure_bar = 28.0
+discharge_pressure_bar = 70.0
+maximum_stage_ratio = 2.1
+motor_efficiency = 0.95
+efficiency_log_coefficient = 0.0682
+efficiency_intercept = 0.628
+maximum_isentropic_efficiency = 0.88
+# Actual Excel D88:D100 uses 3083.35, not the descriptive 3083.3.
+cost_coefficient_cad2019 = 3083.35
+cost_exponent = 0.8335
+installation_factor = 2.0
+# Actual Excel F88:F100 uses 40%, rather than descriptive 28%.
+indirect_capex_fraction = 0.4
+annual_labor_hours = 288.0
+electricity_price_cad2019_per_kwh = 0.11
+insurance_fraction = 0.01
+property_tax_fraction = 0.01
+permitting_fraction = 0.001
+# Actual Excel G122:G134 applies this to TCI, not the documented TIC.
+maintenance_fraction = 0.04
+maintenance_basis = "total_capital_investment"
+
+[variants.greenfield]
+row_cost_fraction = 1.0
+recalculate_fixed_opex = false
+
+[variants.no_row_capex]
+# Remove ROW and its associated indirect CAPEX; preserve baseline OPEX.
+# This does not represent reuse of the existing pipe or waive spatial penalties.
+row_cost_fraction = 0.0
+recalculate_fixed_opex = false

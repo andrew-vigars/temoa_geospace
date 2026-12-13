@@ -16,6 +16,20 @@ def test_categories_preserve_profiles_and_road_selection_is_exclusive():
         panel = SilverPanel(window, ROOT, ROOT / 'config/build_profiles/sample_build_profile.toml')
         original = panel.path.read_text(encoding='utf-8')
         assert panel.text() == original
+        assert panel.fields[('existing_ng_row', 'enabled')][0].get()
+        panel.category_controls[('existing_ng_row', 'route_accuracy')]['low'].invoke()
+        assert 'low' in tomllib.loads(panel.text())['existing_ng_row']['route_accuracy']
+        panel.category_controls[('existing_ng_row', 'route_accuracy')]['low'].invoke()
+        panel.fields[('existing_ng_row', 'minimum_line_length_m')][0].set('2.0')
+        assert tomllib.loads(panel.text())['existing_ng_row']['minimum_line_length_m'] == 2.0
+        panel.fields[('existing_ng_row', 'minimum_line_length_m')][0].set('1.0')
+        assert panel.text() == original
+        model_path = ('h2_pipeline_costs', 'model_config')
+        assert panel.fields[model_path][0].get() == 'data_files/models/cost_models/transport/h2_pipeline.toml'
+        panel.fields[model_path][0].set('registry/h2_alternative.toml')
+        assert tomllib.loads(panel.text())['h2_pipeline_costs']['model_config'] == 'registry/h2_alternative.toml'
+        panel.fields[model_path][0].set('data_files/models/cost_models/transport/h2_pipeline.toml')
+        assert panel.text() == original
         hub_paths = [path for path in panel.fields if path[:3] == ('gasoline_demand', 'proxies', 'additional_hubs')]
         province_codes = list(panel.category_controls[('study_area', 'provinces')])
         assert [path[-1] for path in hub_paths] == province_codes == sorted(province_codes)

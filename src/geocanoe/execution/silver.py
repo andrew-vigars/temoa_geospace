@@ -248,6 +248,8 @@ class SilverWorkflowState:
 # =============================================================================
 
 STAGE_MODULE_NAMES = {
+    "existing_ng_pipelines": "geocanoe.geospatial.existing_ng_row",
+    "existing_ng_row": "geocanoe.geospatial.existing_ng_row",
     "atb_subset": "geocanoe.preprocessing.atb",
     "fuel_supply": "geocanoe.preprocessing.fuel_supply",
     "gasoline_proxies": "geocanoe.preprocessing.gasoline_demand",
@@ -280,18 +282,22 @@ SILVER_STAGE_ORDER = (
     "roads",
     "basemaps",
     "gasoline_basemap",
+    "existing_ng_pipelines",
     "aboriginal_lands",
     "population_impedance",
     "hydrography",
     "nhn_impedance",
     "co2_storage",
     "adjacency",
+    "existing_ng_row",
     "pipeline_edge_impedance",
     "road_connectivity",
     "renewables_atlite",
 )
 
 SILVER_STAGE_DEPENDENCIES: dict[str, tuple[str, ...]] = {
+    "existing_ng_pipelines": ("basemaps",),
+    "existing_ng_row": ("existing_ng_pipelines", "adjacency"),
     "atb_subset": (),
     "fuel_supply": (),
     "gasoline_proxies": (),
@@ -319,13 +325,15 @@ SILVER_STAGE_DEPENDENCIES: dict[str, tuple[str, ...]] = {
 }
 
 EXTERNAL_INPUT_DEPENDENCIES: dict[str, tuple[str, ...]] = {
+    "existing_ng_pipelines": ("verified manual GEM Bronze package",),
+    "existing_ng_row": (),
     "atb_subset": ("verified ATB Bronze source and selection config",),
     "fuel_supply": ("verified EIA Bronze and controlled economic/physical inputs",),
     "emissions": (
         "raw emissions CSV",
         "raw emissions GeoJSON",
     ),
-    "h2_pipeline_costs": ("H2 pipeline master cost workbook",),
+    "h2_pipeline_costs": ("H2 Python engineering model TOML assumptions",),
     "h2_pipeline_cost_models": (),
     "basemaps": ("raw provincial boundary shapefile",),
     "aboriginal_lands": (
@@ -531,6 +539,8 @@ def build_stage_executors(
     """
 
     return {
+        "existing_ng_pipelines": FunctionExecutor(require_stage_callable(stage_modules["existing_ng_pipelines"], "build_pipeline_catalog", "existing_ng_pipelines")),
+        "existing_ng_row": FunctionExecutor(require_stage_callable(stage_modules["existing_ng_row"], "build_row_graphs", "existing_ng_row")),
         "atb_subset": FunctionExecutor(
             require_stage_callable(stage_modules["atb_subset"], "run_atb_subset_build", "atb_subset")
         ),
@@ -549,10 +559,10 @@ def build_stage_executors(
         "h2_pipeline_costs": FunctionExecutor(
             require_stage_callable(
                 stage_modules["h2_pipeline_costs"],
-                "run_h2_pipeline_cost_build",
+                "run_h2_pipeline_engineering_build",
                 "h2_pipeline_costs",
             ),
-            pass_config=False,
+            pass_config=True,
         ),
         "h2_pipeline_cost_models": FunctionExecutor(
             require_stage_callable(
@@ -913,8 +923,8 @@ def validate_external_inputs(
     """Validate raw and controlled inputs consumed by silver stages.
 
     The validation checks for exactly one raw province-boundary shapefile,
-    both emissions source files, the controlled H2
-    pipeline workbook, and exactly one English NRN GeoPackage for every province
+    both emissions source files, the controlled H2 engineering TOML,
+    and exactly one English NRN GeoPackage for every province
     or territory selected by the build profile.
 
     Parameters
@@ -1010,20 +1020,21 @@ def validate_external_inputs(
         path=raw_emissions_geojson,
     )
 
-    cost_module = stage_modules["h2_pipeline_costs"]
-    workbook_path_resolver = getattr(cost_module, "default_workbook_path", None)
-    if not callable(workbook_path_resolver):
-        raise AttributeError(
-            "build_h2_pipeline_costs must expose default_workbook_path()."
-        )
-    workbook_path_resolver = cast(Callable[[Path], str | Path], workbook_path_resolver)
-
     check_required_file(
         checks,
         stage_name="h2_pipeline_costs",
-        input_name="H2 pipeline master cost workbook",
-        path=Path(workbook_path_resolver(PROJECT_ROOT)),
+        input_name="H2 Python engineering model TOML assumptions",
+        path=PROJECT_ROOT / config.h2_pipeline_costs_config,
     )
+
+    from geocanoe.costs.pipelines.h2.engineering import load_controlled_tables
+    try:
+        load_controlled_tables(PROJECT_ROOT / config.h2_pipeline_costs_config)
+        status, details = "found", None
+    except (OSError, ValueError, KeyError) as error:
+        status, details = "invalid", str(error)
+    checks.append({"stage": "h2_pipeline_costs", "input": "verified fixed H2 model CSVs", "path": PROJECT_ROOT / config.h2_pipeline_costs_config,
+                   "status": status, "details": details})
 
     storage_module = stage_modules["co2_storage"]
     raw_storage_resolver = getattr(
@@ -1258,6 +1269,16 @@ def validate_external_inputs(
             checks, stage_name="renewables_atlite", input_name="renewable settings",
             path=settings_path, status=status, details=details,
         )
+
+    if config.existing_ng_row.enabled:
+        from geocanoe.acquisition.gem_pipelines import verify_package
+        package = PROJECT_ROOT / "data_files/raw/existing_natural_gas_pipelines/gem" / config.existing_ng_row.snapshot_id
+        try:
+            verify_package(package)
+            status, details = "found", None
+        except (OSError, ValueError, KeyError) as error:
+            status, details = "invalid", f"{error}; run Bronze gem_pipelines first"
+        checks.append({"stage": "existing_ng_pipelines", "input": "verified manual GEM Bronze package", "path": package, "status": status, "details": details})
 
     print_external_input_report(checks)
 

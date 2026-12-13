@@ -17,15 +17,22 @@ gasoline). The code labels this a "temporary generalized pipeline cost-and-capac
 
 ## 10.2 Source
 
-The H2 pipeline cost workbook is a [controlled project input](../data-sources/controlled-inputs.md), not a public dataset: worksheets *Normalized CAPEX*, *Normalized Variable OPEX*
-and *Normalized Fixed OPEX* with pipeline inner diameter (inch), annual capacity (t H₂/year) and cost in CAD 2020 per km. **[cite-data]** The engineering sources behind it are not recorded.
+The default cost observations are calculated by the Python engineering model using
+`data_files/models/cost_models/transport/h2_pipeline.toml`, based on the Transition Accelerator pipeline and
+compression briefs (2021). The controlled workbook remains the pinned verification
+reference. [Source assumptions, discrepancies and verification](../../h2-pipeline-engineering-model.md)
+document the exact Excel reproduction and the separately exported no-ROW CAPEX variant.
 
 ## 10.3 Silver transformation
 
 ### C1. Normalization (`capacity_costs`)
 
-Validate the three worksheets, rename columns to canonical names, merge them into one dataset with model metadata, and
-export `h2_pipeline_normalized_capacity_costs.csv` to `data_files/processed/costs/transport/pipelines/h2_pipeline/`.
+Verify and incorporate the fixed CSVs from explicit engineering model preparation,
+then export `h2_pipeline_normalized_capacity_costs.csv` to
+`data_files/processed/costs/transport/pipelines/h2_pipeline/`. The Silver profile
+selects `[h2_pipeline_costs].model_config`; the configuration UI exposes this path.
+Variant observations and component audits are exported separately. Explicit legacy
+workbook imports remain available for comparison; Excel is not needed at runtime.
 
 ### C2. Fit and select (`cost_models`)
 
@@ -82,3 +89,18 @@ Outputs: `h2_pipeline_cost_model_selection.csv`, `h2_pipeline_eos_template.csv`,
 
 Column and sheet checks in C1, regression-array and monotonicity checks in C2, and Gold's
 `validate_h2_eos_template`, `validate_h2_opex_coefficients` and `validate_generalized_pipeline_cost_layer`.
+
+## 10.7 Controlled model preparation and existing ROW
+
+H2 engineering preparation is separate from acquisition and Silver. Use
+`python -m geocanoe.costs.pipelines.h2.engineering --prepare-model`, or **Prepare H2
+model CSVs** in configure workflow. The TOML and fixed, checksummed observations
+live under `data_files/models/cost_models/transport/`. C1 reads these observations;
+C2 fits greenfield and no-ROW curves. Excel is a verification fixture.
+
+Gold's `row_cost_model = "no_row_curve"` selects the component-derived no-ROW
+CAPEX curve on eligible existing-NG corridors. `row_penalty_policy = "retain"`
+keeps other penalties; `override` removes them from ROW CAPEX as a sensitivity.
+The optional constant `row_capex_multiplier = 0.7` applies only when
+`row_cost_model = "multiplier"`; it is never stacked with no-ROW component savings.
+OPEX follows its existing impedance scope. See the [integration guide](../../existing-ng-row-integration.md).

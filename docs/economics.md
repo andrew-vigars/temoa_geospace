@@ -63,8 +63,11 @@ Its exported normalized costs are already CAD2020 dollars. The source entry
 validates CAD/2020 and passes values through unchanged, rejecting attempts to
 relabel them with another currency/year. Do not apply the original USD year's
 conversion again. Embedded factors have not been independently reconciled.
-When replacing Excel calculations in Python, recover native source costs and
-their original currency/year before applying the shared converter.
+The Python engineering model now retains native 2009 USD pipeline components and
+2019 CAD compressor costs. Its default `workbook_reproduction` policy explicitly
+reproduces the workbook's FX and index factors; optional `shared_policy` applies
+the common converter instead. Prepared CSVs are already CAD2020, so Silver and
+Gold do not convert them again. See the [engineering model](h2-pipeline-engineering-model.md).
 
 ## Migration scope
 

@@ -4,10 +4,11 @@ build_h2_pipeline_costs.py
 Build the normalized hydrogen-pipeline capacity-cost dataset used by the
 Geospatial-CANOE cost workflow.
 
-This script reads the controlled H2 pipeline master cost workbook, validates and
-standardizes the normalized CAPEX, fixed-OPEX, and variable-OPEX worksheets,
-merges them into one canonical engineering dataset, adds model metadata, and
-exports the processed CSV used by downstream cost-model scripts.
+The default build verifies and incorporates fixed CSVs prepared by the Python
+engineering model using data_files/models/cost_models/transport/h2_pipeline.toml.
+It exports the existing C2 contract and separate greenfield/no-ROW datasets. The controlled master workbook
+remains a verification reference; explicit workbook imports are retained below
+for comparison and legacy callers.
 
 Inputs
 ------
@@ -35,6 +36,22 @@ import pandas as pd
 
 from geocanoe.costs.economics import validate_preconverted_source
 from geocanoe.paths import find_project_root
+
+
+def default_engineering_config_path(project_root: Path) -> Path:
+    """Resolve the Python engineering model's controlled assumptions."""
+    return project_root / "data_files/models/cost_models/transport/h2_pipeline.toml"
+
+
+def run_h2_pipeline_engineering_build(config) -> pd.DataFrame:
+    """Run C1 using the engineering TOML selected by the Silver build profile."""
+    from geocanoe.costs.pipelines.h2.engineering import build_cost_tables
+
+    root = find_project_root()
+    path = Path(config.h2_pipeline_costs_config)
+    if not path.is_absolute():
+        path = root / path
+    return build_cost_tables(default_output_path(root), path)
 
 # =============================================================================
 # Canonical configuration
@@ -1011,6 +1028,18 @@ def run_h2_pipeline_cost_build(
 
     project_root = find_project_root()
 
+    if workbook_path is None:
+        from geocanoe.costs.pipelines.h2.engineering import build_cost_tables
+
+        if (technology, commodity, currency, currency_year) != (
+            DEFAULT_TECHNOLOGY, DEFAULT_COMMODITY, DEFAULT_CURRENCY, DEFAULT_CURRENCY_YEAR
+        ):
+            raise ValueError("Python H2 engineering output requires H2_PIPE / h2 / CAD2020")
+        destination = output_path or default_output_path(project_root)
+        result = build_cost_tables(destination, default_engineering_config_path(project_root))
+        print(f"Incorporated {len(result)} fixed H2 engineering cases: {destination}")
+        return result
+
     workbook_path = (
         workbook_path.resolve()
         if workbook_path is not None
@@ -1100,8 +1129,8 @@ def parse_args() -> argparse.Namespace:
 
     parser = argparse.ArgumentParser(
         description=(
-            "Build the normalized H2 pipeline capacity-cost dataset from the "
-            "controlled master Excel workbook."
+            "Incorporate the prepared H2 capacity-cost CSVs into Silver, "
+            "or explicitly import a legacy Excel workbook for comparison."
         )
     )
 
@@ -1110,8 +1139,7 @@ def parse_args() -> argparse.Namespace:
         type=Path,
         default=None,
         help=(
-            "Optional path to the H2 pipeline master workbook. "
-            "Defaults to the canonical project location."
+            "Explicit legacy workbook import. Omit to use verified fixed model CSVs."
         ),
     )
 

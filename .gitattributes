@@ -1,0 +1,3 @@
+# Preserve bytes of checksum-addressed controlled model inputs across platforms.
+data_files/models/cost_models/transport/h2_pipeline.toml -text
+data_files/models/cost_models/transport/prepared/** -text

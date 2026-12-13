@@ -24,6 +24,8 @@ DEFAULT_UI_BUILD_PROFILE = 'config/build_profiles/sample_build_profile.toml'
 
 
 SECTION_NOTES = {
+    'h2_pipeline_costs': 'Controlled model TOML and fixed CSVs live under data_files/models/cost_models. Prepare the CSVs after changing assumptions, then build Silver. Excel is a verification reference only.',
+    'existing_ng_row': 'Notebook 26: a continuous eligible source part must occupy both cells and intersect their shared boundary. Bronze imports the pinned GEM package manually. Gold selects the ROW curve and penalty policy independently.',
     'profile': 'The profile ID identifies this build. A new filename alone does not isolate processed datasets.',
     'study_area': 'Select the study jurisdictions. The label is used in processed filenames; keep it consistent with the intended study area.',
     'basemaps': 'Centroid retention also keeps tiles traversed by the selected NRN road layer, preserving road corridors over water. Resolution changes the spatial representation and model size.',
@@ -112,7 +114,8 @@ class SilverPanel(ttk.Frame):
         bar = ttk.Frame(self)
         bar.pack(fill='x', pady=6)
         for label, command in [('Load profile…', self.load), ('Save profile as…', self.save),
-                               ('Validate inputs', lambda: self.start(True)), ('Build Silver', lambda: self.start(False))]:
+                               ('Validate inputs', lambda: self.start(True)), ('Build Silver', lambda: self.start(False)),
+                               ('Prepare H2 model CSVs', lambda: self.start(False, prepare_model=True))]:
             button = ttk.Button(bar, text=label, command=command)
             button.pack(side='left', padx=(0, 8))
             self.actions.append(button)
@@ -149,6 +152,12 @@ class SilverPanel(ttk.Frame):
         self.category_controls = {}
         self.path_controls = {}
         values = document.unwrap()
+        values.setdefault('h2_pipeline_costs', {}).setdefault('model_config', 'data_files/models/cost_models/transport/h2_pipeline.toml')
+        from dataclasses import asdict
+        from geocanoe.config.project_config import ExistingNGROWConfig
+        row = values.setdefault('existing_ng_row', {})
+        for key, value in asdict(ExistingNGROWConfig()).items():
+            row.setdefault(key, list(value) if isinstance(value, tuple) else value)
         proxies = values.setdefault('gasoline_demand', {}).setdefault('proxies', {})
         hubs = proxies.setdefault('additional_hubs', {})
         for province in ('NL', 'PE', 'NS', 'NB', 'QC', 'ON', 'MB', 'SK', 'AB', 'BC', 'YT', 'NT', 'NU'):
@@ -314,6 +323,10 @@ class SilverPanel(ttk.Frame):
                  'hydrography.permanency': 'SUPPORTED_HYDROGRAPHY_PERMANENCY',
                  'hydrography.polygons.classes': 'SUPPORTED_HYDROGRAPHY_CLASSES',
                  'hydrography.lines.classes': 'SUPPORTED_HYDROGRAPHY_CLASSES'}
+        row_choices = {'existing_ng_row.statuses': ['operating', 'construction', 'proposed', 'shelved', 'cancelled', 'retired', 'mothballed'],
+                       'existing_ng_row.route_accuracy': ['low', 'medium', 'high', 'veryhigh']}
+        if path in row_choices:
+            return row_choices[path]
         sources = {'storage.all_mapped.sources': ['NATCARB', 'BC_STORAGE_ATLAS', 'ATLANTIC_COS'],
                    'storage.quantitative.sources': ['NATCARB', 'BC_STORAGE_ATLAS'],
                    'storage.qualitative.sources': ['ATLANTIC_COS']}
@@ -392,7 +405,7 @@ class SilverPanel(ttk.Frame):
                 for widget, normal in widgets:
                     widget.configure(state='disabled' if busy or self.busy or inactive else normal)
 
-    def start(self, validate_only):
+    def start(self, validate_only, *, prepare_model=False):
         if self.busy or self.external_busy:
             return
         try:
@@ -404,6 +417,11 @@ class SilverPanel(ttk.Frame):
             if validate_only:
                 command.append('--validate-only')
             label = 'Silver input validation' if validate_only else 'Silver build'
+            if prepare_model:
+                model_config = self.fields[('h2_pipeline_costs', 'model_config')][0].get()
+                command = [sys.executable, '-m', 'geocanoe.costs.pipelines.h2.engineering',
+                           '--config', model_config, '--prepare-model']
+                label = 'H2 controlled model preparation'
             self.job = job = WorkflowProcess()
             self.busy = True
             self.set_busy(self.external_busy)

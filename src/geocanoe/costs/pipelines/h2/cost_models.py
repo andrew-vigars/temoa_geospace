@@ -2018,6 +2018,32 @@ def run_h2_pipeline_cost_model_build(
     )
 
     input_table = load_capacity_cost_table(input_path)
+    # Fit separately prepared cost variants using the same capacity grid and EOS settings.
+    variant_root = input_path.parent / "variants"
+    if variant_root.is_dir():
+        for variant_input in sorted(variant_root.glob(f"*/{input_path.name}")):
+            folder = variant_input.parent
+            build_h2_pipeline_cost_models(
+                input_path=variant_input,
+                model_selection_path=folder / model_selection_path.name,
+                eos_template_path=folder / eos_path.name,
+                opex_coefficient_path=folder / opex_path.name,
+                segment_count=segment_count, spacing=spacing, data_id=data_id,
+            )
+
+    # Bind every fitted curve to its exact controlled observations for Gold.
+    import hashlib
+    import json
+    files = [input_path, eos_path, opex_path]
+    if variant_root.is_dir():
+        files.extend(p for p in variant_root.rglob("*.csv"))
+    engineering_manifest = input_path.parent / "h2_engineering_manifest.json"
+    if engineering_manifest.is_file():
+        files.append(engineering_manifest)
+    (input_path.parent / "h2_cost_models_manifest.json").write_text(json.dumps({
+        "files": {p.relative_to(input_path.parent).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
+        "segment_count": segment_count, "spacing": spacing,
+    }, indent=2), encoding="utf-8")
 
     print("\nInput capacity-cost table validated.")
     print(f"  Rows:        {len(input_table):,}")

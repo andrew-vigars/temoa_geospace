@@ -131,6 +131,10 @@ class GoldConfigurator:
         self.field(p, 'disabled', 'Disabled transport technologies (comma-separated)')
         p = section('[pipeline_costs]')
         self.field(p, 'impedance', 'Pipeline impedance scope', ['none', 'eos_capex_only', 'all_km_dependent'])
+        self.field(p, 'row_cost_model', 'Existing ROW CAPEX model', ['none', 'no_row_curve', 'multiplier', 'none + no_row_curve', 'no_row_curve + multiplier'])
+        self.field(p, 'row_penalty_policy', 'Other penalties on ROW CAPEX', ['retain', 'override', 'retain + override'])
+        self.field(p, 'row_capex_multiplier', 'ROW multiplier (multiplier mode only)')
+        self.field(p, 'row_technologies', 'ROW pipeline technologies (comma-separated)')
         for tech in ('co2', 'gsl', 'h2', 'metoh'):
             self.field(p, f'{tech}_pipeline_eos_stack_count', f'{tech.upper()} pipeline EOS stacks')
         def bind_scroll(widget):
@@ -302,6 +306,11 @@ class GoldConfigurator:
                       transmission=model['transport_modes'].get('transmission_enabled', False),
                       disabled=', '.join(model['transport_modes']['disabled_technologies']),
                       fallback=numeric('emissions.fallback_gasoline_emission_factor'))
+        for key, fallback in [('row_cost_model', 'none'), ('row_penalty_policy', 'retain')]:
+            path = f'pipeline_costs.{key}'
+            values[key] = ' + '.join(str(v) for v in axes[path]) if path in axes else model['pipeline_costs'].get(key, fallback)
+        values['row_capex_multiplier'] = numeric('pipeline_costs.row_capex_multiplier') if 'row_capex_multiplier' in model['pipeline_costs'] else '0.7'
+        values['row_technologies'] = ', '.join(model['pipeline_costs'].get('row_technologies', ['CO2_PIPE', 'GSL_PIPE', 'H2_PIPE', 'METOH_PIPE']))
         for key in ('global_discount_rate', 'default_loan_rate'):
             values[key] = numeric(f'finance.{key}', 100)
         for tech in ('co2', 'gsl', 'h2', 'metoh'):

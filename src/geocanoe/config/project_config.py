@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import math
 import re
 import tomllib
 
@@ -408,6 +409,37 @@ class GasolineDemandConfig:
 
 
 @dataclass(frozen=True)
+class ExistingNGROWConfig:
+    """Source selection for shared-boundary existing pipeline ROW evidence."""
+
+    enabled: bool = False
+    snapshot_id: str = "2026-10-1fce928e32c1"
+    statuses: tuple[str, ...] = ("operating",)
+    route_accuracy: tuple[str, ...] = ("medium", "high", "veryhigh")
+    minimum_line_length_m: float = 1.0
+
+
+def load_existing_ng_row(raw: dict) -> ExistingNGROWConfig:
+    defaults = ExistingNGROWConfig()
+    table = {"enabled": defaults.enabled, "snapshot_id": defaults.snapshot_id,
+             "statuses": list(defaults.statuses), "route_accuracy": list(defaults.route_accuracy),
+             "minimum_line_length_m": defaults.minimum_line_length_m, **raw}
+    snapshot = require_string(table, "snapshot_id", "existing_ng_row")
+    if snapshot != defaults.snapshot_id:
+        raise ValueError("existing_ng_row.snapshot_id must identify the packaged GEM snapshot")
+    if not math.isfinite(_require_positive_number(table, "minimum_line_length_m", "existing_ng_row")):
+        raise ValueError("existing_ng_row.minimum_line_length_m must be finite")
+    return ExistingNGROWConfig(
+        enabled=require_bool(table, "enabled", "existing_ng_row"), snapshot_id=snapshot,
+        statuses=_validate_choices(_require_string_list(table, "statuses", "existing_ng_row"),
+                                  {"operating", "construction", "proposed", "shelved", "cancelled", "retired", "mothballed"}, "existing_ng_row.statuses"),
+        route_accuracy=_validate_choices(_require_string_list(table, "route_accuracy", "existing_ng_row"),
+                                        {"low", "medium", "high", "veryhigh"}, "existing_ng_row.route_accuracy"),
+        minimum_line_length_m=_require_positive_number(table, "minimum_line_length_m", "existing_ng_row"),
+    )
+
+
+@dataclass(frozen=True)
 class GeospatialBuildConfig:
     """Immutable shared configuration for the geospatial preprocessing workflow.
 
@@ -455,6 +487,8 @@ class GeospatialBuildConfig:
     source_path: Path
     renewables_enabled: bool = False
     renewables_config: str = "config/renewables/atlite.toml"
+    h2_pipeline_costs_config: str = "data_files/models/cost_models/transport/h2_pipeline.toml"
+    existing_ng_row: ExistingNGROWConfig = ExistingNGROWConfig()
 
 
 # =============================================================================
@@ -1454,6 +1488,7 @@ def load_geospatial_build_config(
         )
 
     return GeospatialBuildConfig(
+        existing_ng_row=load_existing_ng_row(raw.get("existing_ng_row", {})),
         build_id=build_id,
         study_area=study_area,
         basemaps=basemaps,
@@ -1468,6 +1503,10 @@ def load_geospatial_build_config(
         source_path=config_path,
         renewables_enabled=require_bool(raw.get("renewables", {"enabled": False}), "enabled", "renewables"),
         renewables_config=require_string({"config": "config/renewables/atlite.toml", **raw.get("renewables", {})}, "config", "renewables"),
+        h2_pipeline_costs_config=require_string(
+            {"model_config": "data_files/models/cost_models/transport/h2_pipeline.toml", **raw.get("h2_pipeline_costs", {})},
+            "model_config", "h2_pipeline_costs",
+        ),
     )
 
 

@@ -45,7 +45,19 @@ config/temoav4/experiments/*
 # Processed data
 
 # -----------------------
-data_files/raw/
+# Downloaded raw datasets remain local; keep the manually supplied pipeline source.
+data_files/raw/*
+!data_files/raw/existing_natural_gas_pipelines/
+data_files/raw/existing_natural_gas_pipelines/*
+!data_files/raw/existing_natural_gas_pipelines/gem/
+data_files/raw/existing_natural_gas_pipelines/gem/*
+!data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/
+data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/*
+!data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/pipelines.geojson.zip
+!data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/GEM-GGIT-Gas-Pipelines-2026-10.xlsx
+!data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/manifest.json
+!data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/NOTICE.txt
+!data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/README.md
 data_files/processed/
 
 # Keep the Silver pipeline-impedance contract while ignoring generated data.
@@ -184,3 +196,6 @@ config/scenario_matrices/*_inventory.json
 
 # Personal automation helpers (email delivery, credentials setup, local tests).
 local_tools/
+
+!registry/scenarios/existing-ng-row.toml
+!registry/scenarios/row-override.toml

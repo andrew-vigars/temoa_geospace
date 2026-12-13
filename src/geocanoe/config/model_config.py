@@ -46,6 +46,24 @@ SCENARIO_ID_PATTERN = re.compile(
 )
 
 
+def validate_row_cost_options(raw: dict) -> dict:
+    """Validate independent ROW CAPEX and spatial penalty policies."""
+    mode = raw.get("row_cost_model", "none")
+    policy = raw.get("row_penalty_policy", "retain")
+    multiplier = raw.get("row_capex_multiplier", 0.7)
+    techs = raw.get("row_technologies", sorted(PIPELINE_EOS_STACK_TECHNOLOGIES))
+    if mode not in {"none", "no_row_curve", "multiplier"}:
+        raise ValueError("pipeline_costs.row_cost_model must be none, no_row_curve or multiplier")
+    if policy not in {"retain", "override"}:
+        raise ValueError("pipeline_costs.row_penalty_policy must be retain or override")
+    if isinstance(multiplier, bool) or not isinstance(multiplier, (float, int)) or not math.isfinite(multiplier) or not 0 < multiplier <= 1:
+        raise ValueError("pipeline_costs.row_capex_multiplier must be in (0, 1]")
+    if not isinstance(techs, list) or not techs or any(not isinstance(t, str) or t not in PIPELINE_EOS_STACK_TECHNOLOGIES for t in techs) or len(set(techs)) != len(techs):
+        raise ValueError("pipeline_costs.row_technologies must be unique supported pipeline technologies")
+    return dict(row_cost_model=mode, row_penalty_policy=policy,
+                row_capex_multiplier=float(multiplier), row_technologies=tuple(techs))
+
+
 @dataclass(frozen=True)
 class ModelTimeConfig:
     """Single optimization-period horizon defined by start and end years."""
@@ -122,6 +140,10 @@ class ModelPipelineCostsConfig:
 
     impedance_scope: str
     eos_stack_counts: dict[str, int]
+    row_cost_model: str = "none"
+    row_penalty_policy: str = "retain"
+    row_capex_multiplier: float = 0.7
+    row_technologies: tuple[str, ...] = ("CO2_PIPE", "GSL_PIPE", "H2_PIPE", "METOH_PIPE")
 
 
 @dataclass(frozen=True)
@@ -450,6 +472,7 @@ def load_model_config(
             ),
         ),
         pipeline_costs=ModelPipelineCostsConfig(
+            **validate_row_cost_options(pipeline_costs_raw),
             impedance_scope=impedance_scope,
             eos_stack_counts=eos_stack_counts,
         ),

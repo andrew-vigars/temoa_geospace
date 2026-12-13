@@ -1,0 +1,10 @@
+{
+  "model_version": "transition_accelerator_workbook_v2_python_v1",
+  "config_sha256": "899d53eeb50323e2b512d3ea988761183675aa848073ef3f5e0f92a0049a8c52",
+  "files": {
+    "greenfield_capacity_costs.csv": "d997f9c781ef9d737114d4d88d99fdb6fefc1843b7c65a1dfeb2ca31cd2cf745",
+    "greenfield_components.csv": "8a8e8fc7495e330670854e107c8d6f870d4c0e32c4e5e848394efca0d50d7be6",
+    "no_row_capex_capacity_costs.csv": "f68cccdb4abe6b51a118d24481f9774d50a39e6945a56f7874ccbd8d96314036",
+    "no_row_capex_components.csv": "0cb39bee46af69884d2d867fc7cf8b6f24142730f2e25788f2314a15373a0010"
+  }
+}

@@ -115,6 +115,14 @@ disabled_technologies = []
 #                        OPEX.
 impedance_scope = "none"
 
+# ROW modes: none, no_row_curve (component-derived), multiplier (sensitivity).
+# The multiplier is used only in multiplier mode; savings never stack.
+row_cost_model = "no_row_curve"
+row_capex_multiplier = 0.7
+# override removes other spatial penalties from ROW CAPEX only.
+row_penalty_policy = "retain"
+row_technologies = ["CO2_PIPE", "GSL_PIPE", "H2_PIPE", "METOH_PIPE"]
+
 # Number of complete H2-derived EOS capacity-cost curves available on each
 # corridor for each pipeline technology. A value of 1 preserves the original
 # single-curve representation. Higher values tile the full curve end-to-end,

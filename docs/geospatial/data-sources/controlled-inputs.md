@@ -9,7 +9,7 @@ each needs an owner and a citation. Processing logic is in [Part A](../data-proc
 | Input | Location | Used in | Provenance status |
 |---|---|---|---|
 | Legacy site table (LCOE, maximum electricity) | `data_files/old_files/sites_full.csv` | [Ch. 9](../data-processing/09-emissions-and-site-inputs.md) | Origin undocumented |
-| H2 pipeline cost workbook | `data_files/models/cost_models/transport/master_files/h2_pipeline_costs_master_v2.xlsx` | [Ch. 10](../data-processing/10-pipeline-cost-models.md) | Underlying studies not recorded |
+| H2 pipeline engineering assumptions | `data_files/models/cost_models/transport/h2_pipeline.toml` | [Ch. 10](../data-processing/10-pipeline-cost-models.md) | Transition Accelerator sources; pinned Excel reproduction and explicit adaptations |
 | Gasoline supply-anchor registry | `registry/gasoline_supply_anchors.csv` | [Ch. 8](../data-processing/08-gasoline-demand.md) | NRCan web pages; partly map-inferred |
 | Pipeline impedance penalty profiles | `registry/pipeline_impedance_penalties.yaml` | [Ch. 6](../data-processing/06-pipeline-impedance.md) | Inherited, unvalidated |
 | Technology, commodity and efficiency tables | `registry/techs.csv`, `commodities.csv`, `generation_efficiency.csv`, `transport_techs.csv` | [Ch. 12](../data-processing/12-gold-technology-cost-scenario.md) | Inherited; derivation not recorded |
@@ -25,12 +25,12 @@ each needs an owner and a citation. Processing logic is in [Part A](../data-proc
   **[cite-data]**
 - **How to update:** replace the file, rerun province assignment (`geocanoe-build-silver`), and rebuild Gold. Add the file to the source registry once its origin is documented.
 
-## H2 pipeline cost workbook
+## H2 pipeline engineering assumptions and reference workbook
 
-- **What:** worksheets *Normalized CAPEX*, *Normalized Variable OPEX*, *Normalized Fixed OPEX*, with pipeline inner diameter (inch), annual capacity (t H₂/year) and cost in CAD 2020 per km.
+- **What:** Python equations and TOML assumptions for capacity, pipeline component CAPEX, compression and OPEX; the original workbook is retained as a numerical reference.
 - **Role:** fitted to produce the economies-of-scale curve and OPEX slopes applied to all four pipeline technologies.
-- **Provenance:** **[cite-data]** the engineering study or studies, standards and cost basis behind the workbook.
-- **How to update:** replace the workbook, then rerun the cost stages (`C1`, `C2`) and Gold. A commodity-specific workbook for CO₂, methanol or gasoline is the planned replacement for the generalized assumption.
+- **Provenance:** Transition Accelerator's 2021 pipeline and compression briefs, with Ziqi Wei's thesis as a secondary implementation reference. See [equations, source discrepancies and verification](../../h2-pipeline-engineering-model.md).
+- **How to update:** version the engineering TOML and verify its baseline against the pinned workbook, explicitly prepare the fixed CSV dataset under `data_files/models/cost_models`, then rerun `C1`, `C2` and Gold. Source corrections and economic-policy changes must be named explicitly rather than silently changing the reproduction profile. Commodity-specific models for CO₂, methanol and gasoline remain future work.
 
 ## Gasoline supply-anchor registry
 

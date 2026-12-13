@@ -129,6 +129,15 @@ def recipe_from_form(values, template):
         path = f'pipeline_costs.eos_stack_counts.{tech.upper()}_PIPE'
         assign(path, [integer(s.strip(), key) for s in values[key].split(',')] if values['pipelines']
                else [model['pipeline_costs']['eos_stack_counts'][f'{tech.upper()}_PIPE']])
+    for key, fallback in [('row_cost_model', 'none'), ('row_penalty_policy', 'retain')]:
+        assign(f'pipeline_costs.{key}', values.get(key, model['pipeline_costs'].get(key, fallback)).split(' + '))
+    multipliers = numbers(values.get('row_capex_multiplier', str(model['pipeline_costs'].get('row_capex_multiplier', 0.7))), 'ROW CAPEX multiplier')
+    if any(not 0 < v <= 1 for v in multipliers):
+        raise ValueError('ROW CAPEX multiplier must be greater than zero and at most one.')
+    assign('pipeline_costs.row_capex_multiplier', multipliers)
+    model['pipeline_costs']['row_technologies'] = [t.strip() for t in values.get('row_technologies', ','.join(model['pipeline_costs'].get('row_technologies', ['CO2_PIPE', 'GSL_PIPE', 'H2_PIPE', 'METOH_PIPE']))).split(',') if t.strip()]
+    from geocanoe.config.model_config import validate_row_cost_options
+    validate_row_cost_options(model['pipeline_costs'])
     result['axes'] = axes
     result['batch'].update({key: values[key] for key in ('continue_on_failure', 'skip_completed', 'retry_failed')})
     return result
