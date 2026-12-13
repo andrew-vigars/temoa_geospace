@@ -82,7 +82,7 @@ def preview_raster(path, destination, max_dimension=1800):
             raise ValueError("Land-cover preview has no valid pixels.")
         palette = raster.colormap(1) if info["colormap"] else {}
         colors = [
-            np.array(palette[c]) / 255 if c in palette else plt.cm.tab20(i % 20)
+            tuple(channel / 255 for channel in palette[c]) if c in palette else plt.get_cmap('tab20')(i % 20)
             for i, c in enumerate(codes)
         ]
         indexed = np.ma.array(np.searchsorted(codes, values.data), mask=values.mask)
@@ -107,7 +107,7 @@ def preview_raster(path, destination, max_dimension=1800):
         ax.set_ylabel("Source projection northing (m)")
         ax.legend(
             handles=[
-                Patch(color=color, label=f"Class {code}")
+                Patch(color=(color[0], color[1], color[2], color[3]), label=f"Class {code}")
                 for code, color in zip(codes, colors)
             ],
             loc="upper left",

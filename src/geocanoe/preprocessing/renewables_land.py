@@ -207,7 +207,7 @@ def eligible_weights(cutout, regions, excluder, batch_size, checkpoint=None):
         batch = projected.iloc[start : start + batch_size]
         cached = checkpoint / f"{start:06d}.npz" if checkpoint else None
         digest = cached.with_suffix(".json") if cached else None
-        if cached and cached.exists() and digest.exists():
+        if cached is not None and digest is not None and cached.exists() and digest.exists():
             if sha256(cached) != json.loads(digest.read_text())["sha256"]:
                 raise ValueError(f"Land batch checksum mismatch: {cached}")
             block = sparse.load_npz(cached)
@@ -307,7 +307,7 @@ def shared_eligible_weights(
     grid = cutout.grid
     to_weather = Transformer.from_crs(excluder.crs, 4326, always_xy=True)
     cell_lookup = {(float(row.x), float(row.y)): i for i, row in grid.iterrows()}
-    blocks = {tech: [] for tech in TECHS}
+    blocks: dict[str, list[sparse.csr_matrix]] = {tech: [] for tech in TECHS}
     checkpoint = Path(checkpoint)
     checkpoint.mkdir(parents=True, exist_ok=True)
     batch_size = int(selected["batch_size"])
@@ -333,7 +333,7 @@ def shared_eligible_weights(
                         raise ValueError("Shared land checkpoint shape mismatch.")
                     blocks[tech].append(block)
             else:
-                rows = {tech: [] for tech in TECHS}
+                rows: dict[str, list[sparse.csr_matrix]] = {tech: [] for tech in TECHS}
                 for region, geometry in zip(batch.region, batch.geometry):
                     if geometry.is_empty or geometry.area == 0:
                         for tech in TECHS:

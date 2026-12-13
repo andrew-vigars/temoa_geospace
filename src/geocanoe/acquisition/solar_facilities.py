@@ -143,7 +143,7 @@ def preview_source(canada, inventory, destination):
     display.centroid.plot(ax=axes[0], color="#c17c16", markersize=8, alpha=0.7)
     axes[0].set_title(f"{len(display):,} Canada-labelled assets (centroid overview)")
     detail_ax = axes[-1]
-    if has_context:
+    if province is not None and not province.empty:
         province.geometry.simplify(1000, preserve_topology=False).plot(
             ax=axes[1], color="#f0f1f2", edgecolor="#59636b", linewidth=0.8
         )

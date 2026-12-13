@@ -99,7 +99,7 @@ def build_progression(output, destination):
             ax.set_axis_off()
             ax.set_title(title, loc='left', fontsize=15, fontweight='bold')
             # Inset colour bar stays inside the exported map, including in isolation.
-            bar = ax.inset_axes([.08, .08, .36, .022])
+            bar = ax.inset_axes((.08, .08, .36, .022))
             fig.colorbar(plt.cm.ScalarMappable(norm=plt.Normalize(0, maximum), cmap=cmap),
                          cax=bar, orientation='horizontal', label=label)
             fig.text(.04, .02, f"ERA5 {record['weather_year']} | EPSG:3347 | {output.name}",

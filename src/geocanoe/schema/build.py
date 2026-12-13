@@ -129,9 +129,10 @@ GRAPH_SNAP_AUDIT_DIR = DATA_FILES / "processed" / "emissions" / "graph_snap_audi
 TRANSPORT_TECHS_PATH = REGISTRY_DIR / "transport_techs.csv"
 GEN_EFFICIENCIES_PATH = REGISTRY_DIR / "generation_efficiency.csv"
 TECHNOLOGIES_PATH = REGISTRY_DIR / "techs.csv"
-COMMODITIES_PATH = Registry().resolve_path("commodities")
-if COMMODITIES_PATH is None:
+_commodities_path = Registry().resolve_path("commodities")
+if _commodities_path is None:
     raise ValueError("Bronze registry must define the commodities dataset.")
+COMMODITIES_PATH: Path = _commodities_path
 MODEL_CONFIG_PATH = REGISTRY_DIR / "model.toml"
 BASELINE_SCENARIO_PATH = REGISTRY_DIR / "scenarios" / "baseline.toml"
 

@@ -162,7 +162,7 @@ def create_runset(root, bundle, name, settings, enabled, batch_settings):
         batch.write_text(tomlkit.dumps({'batch': {'name': name, **batch_settings}, 'runs': runs}), encoding='utf-8')
         _, parsed = load_batch_config(batch)
         validate_batch_runs(parsed)
-        packages = {}
+        packages: dict[str, str | None] = {}
         for package in ('geocanoe', 'temoa', 'pyomo', 'gurobipy'):
             try:
                 packages[package] = version(package)

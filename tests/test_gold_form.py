@@ -13,6 +13,20 @@ from geocanoe.execution.gold_cases import model_cases
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.parametrize('platform, launcher', [('win32', None), ('darwin', 'open'), ('linux', 'xdg-open')])
+def test_audit_opener_uses_platform_application(monkeypatch, tmp_path, platform, launcher):
+    from geocanoe.execution import configure_workflow as workflow
+
+    path = tmp_path / 'audit.csv'
+    opened, spawned = [], []
+    monkeypatch.setattr(workflow.sys, 'platform', platform)
+    monkeypatch.setattr(workflow.os, 'startfile', opened.append, raising=False)
+    monkeypatch.setattr(workflow.subprocess, 'Popen', spawned.append)
+    workflow.open_audit_file(path)
+    assert opened == ([str(path)] if launcher is None else [])
+    assert spawned == ([[launcher, str(path)]] if launcher else [])
+
+
 def inputs():
     model = tomllib.loads((ROOT / 'registry/model.toml').read_text(encoding='utf-8'))
     values = dict(name='trial', mode='Sensitivity matrix', shares='0, 20, 100',

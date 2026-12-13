@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterable
 from collections import Counter
 import csv
 import json
 from pathlib import Path
 import tomllib
+from typing import Any
 
 from tqdm.auto import tqdm
 
@@ -72,8 +74,8 @@ def build_atb_subset(config_path=None):
     out.mkdir(parents=True, exist_ok=True)
     target = out / "technology_families.csv"
     temporary = target.with_suffix(".csv.part")
-    counts = Counter()
-    dimensions = {
+    counts: Counter[str] = Counter()
+    dimensions: dict[str, dict[str, set[str]]] = {
         tech: {column: set() for column in SELECTION_COLUMNS[1:]}
         for tech in technologies
     }
@@ -86,6 +88,7 @@ def build_atb_subset(config_path=None):
             source.open(encoding="utf-8-sig", newline="") as src,
             temporary.open("w", encoding="utf-8", newline="") as dst,
         ):
+            reader: Iterable[dict[str, Any]]
             if source.suffix == ".parquet":
                 import pyarrow.parquet as pq
 
@@ -95,8 +98,9 @@ def build_atb_subset(config_path=None):
                     row for batch in parquet.iter_batches() for row in batch.to_pylist()
                 )
             else:
-                reader = csv.DictReader(src)
-                columns = reader.fieldnames
+                csv_reader = csv.DictReader(src)
+                reader = csv_reader
+                columns = csv_reader.fieldnames
             if not set(SELECTION_COLUMNS).issubset(columns or []):
                 raise ValueError("ATB master is missing required selector columns.")
             writer = csv.DictWriter(dst, fieldnames=columns)

@@ -67,7 +67,7 @@ def import_atb_cache(config_path=None, *, required_edition=2025):
         raise ValueError(
             "CANOE_CLOUD ATB schema is missing required selection/provenance columns."
         )
-    years = set()
+    years: set[int] = set()
     for batch in parquet.iter_batches(columns=["atb_year"]):
         years.update(int(value) for value in batch.column(0).to_pylist())
     if years != {required_edition}:

@@ -90,10 +90,10 @@ The coordinated version bump prepares `0.8.0` for review; it does not create
 a release tag or publish an upstream PR.
 
 The release-preparation checks use the maintainer's local TEMOA checkout; the
-portable TEMOA dependency pin is unchanged. Static typing is an outstanding
-release gate: the current `python -m mypy` run reports 93 errors across 22 files.
-Resolve or explicitly accept that typing debt before tagging; the version bump
-alone does not certify a clean release gate.
+portable TEMOA dependency pin is unchanged. Static typing passes with
+`python -m mypy` across the package, compatibility scripts and diagnostics.
+The version bump alone does not certify a clean release gate; retain the
+test, dependency, documentation and build checks before tagging.
 
 ## Current capabilities
 

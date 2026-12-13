@@ -5,6 +5,7 @@ import os
 from copy import deepcopy
 import csv
 import io
+from functools import partial
 from pathlib import Path
 import queue
 import subprocess
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import threading
 import tkinter as tk
+from typing import Any
 from tkinter import filedialog, messagebox, ttk
 
 import tomlkit
@@ -90,6 +92,12 @@ def field_value(path, original, value):
     raise ValueError(f'Unsupported field type for {".".join(path)}')
 
 
+class CategoryCheckbutton(ttk.Checkbutton):
+    """Category control retaining its backing variable for inspection."""
+
+    _silver_variable: tk.BooleanVar
+
+
 class SilverPanel(ttk.Frame):
     """Owns Silver state; never creates Gold scenarios or TEMOA runs."""
 
@@ -98,13 +106,13 @@ class SilverPanel(ttk.Frame):
         self.root = Path(root)
         self.activity_changed = activity_changed or (lambda: None)
         self.busy = False
-        self.job = None
+        self.job: WorkflowProcess | None = None
         self.external_busy = False
-        self.messages = queue.Queue()
+        self.messages: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.fields = {}
         self.controls = []
         self.actions = []
-        self.path = None
+        self.path: Path | None = None
         self.source = tk.StringVar()
         self.renewable_scope = tk.StringVar()
         self.status = tk.StringVar(value='Load or edit a build profile. Silver can be built on its own.')
@@ -255,6 +263,8 @@ class SilverPanel(ttk.Frame):
             if options:
                 self.add_categories(group, row, path, value, options)
                 continue
+            variable: tk.BooleanVar | tk.StringVar
+            widget: ttk.Widget
             if isinstance(value, bool):
                 variable = tk.BooleanVar(value=value)
                 widget = ttk.Checkbutton(group, variable=variable)
@@ -281,7 +291,7 @@ class SilverPanel(ttk.Frame):
         switches = {option: tk.BooleanVar(value=option in selected) for option in options}
         self.category_controls[path] = {}
         self.path_controls[path] = []
-        def choose(option):
+        def choose(option: str) -> None:
             if not multiple:
                 for name, switch in switches.items():
                     switch.set(name == option)
@@ -291,8 +301,8 @@ class SilverPanel(ttk.Frame):
                 chosen = selected
             variable.set(list_text(chosen) if isinstance(original, list) else chosen[0])
         for index, (option, switch) in enumerate(switches.items()):
-            button = ttk.Checkbutton(container, text=category_label(path, option), variable=switch,
-                                     command=lambda name=option: choose(name))
+            button = CategoryCheckbutton(container, text=category_label(path, option), variable=switch,
+                                         command=partial(choose, option))
             button.grid(row=index // 3, column=index % 3, sticky='w', padx=(0, 12), pady=2)
             button.bind('<MouseWheel>', self.wheel)
             button._silver_variable = switch
@@ -375,7 +385,7 @@ class SilverPanel(ttk.Frame):
     def refresh_renewable_scope(self):
         enabled = self.fields.get(('renewables', 'enabled'))
         provinces = self.fields.get(('study_area', 'provinces'))
-        if not enabled or not enabled[0].get():
+        if not enabled or not enabled[0].get() or provinces is None:
             self.renewable_scope.set('Renewable processing is disabled in this build profile.')
             return
         selected = field_value(('study_area', 'provinces'), [], provinces[0].get())
@@ -411,6 +421,8 @@ class SilverPanel(ttk.Frame):
         try:
             text = self.text()
             self.validate_text(text)
+            if self.path is None:
+                raise ValueError('Load or save a Silver profile before starting a build.')
             if self.path.read_text(encoding='utf-8') != text and not self.save():
                 return
             command = [sys.executable, '-m', 'geocanoe.execution.silver', '--config', str(self.path)]
@@ -465,6 +477,7 @@ class SilverPanel(ttk.Frame):
                     label, code = value
                     self.worker.join()
                     self.busy = False
+                    assert self.job is not None
                     outcome = "cancelled" if self.job.cancelled.is_set() else "complete" if code == 0 else "failed; see progress log"
                     self.status.set(f'{label}: {outcome}.')
                     self.set_busy(self.external_busy)

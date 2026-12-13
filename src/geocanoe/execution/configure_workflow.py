@@ -15,6 +15,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import tomllib
 import uuid
+from typing import Any
 
 import tomlkit
 
@@ -29,16 +30,27 @@ from geocanoe.execution.desktop_branding import set_taskbar_identity, set_window
 from geocanoe.execution.gold_cases import model_cases as scenario_cases
 
 
+def open_audit_file(path: Path) -> None:
+    """Open a local audit with the platform's default document application."""
+    if sys.platform == 'win32':
+        os.startfile(str(path))
+    else:
+        subprocess.Popen(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)])
+
+
 class GoldConfigurator:
     def __init__(self, window, root, recipe):
         self.window, self.root = window, root
         self.template = self.read_template(recipe)
-        self.variables, self.controls = {}, []
-        self.field_widgets, self.field_labels, self.model_groups = {}, {}, {}
-        self.messages = queue.Queue()
-        self.bundle = None
+        self.variables: dict[str, tk.BooleanVar | tk.StringVar] = {}
+        self.controls = []
+        self.field_widgets, self.field_labels = {}, {}
+        self.model_groups: dict[str, ttk.LabelFrame] = {}
+        self.messages: queue.Queue[tuple[str, Any]] = queue.Queue()
+        self.bundle: Path | None = None
         self.busy = False
-        self.job = None
+        self.job: WorkflowProcess | None = None
+        self.temoa_panel: TemoaPanel
         self.closing = False
         self.prompt_dialog = None
         window.title('GeoCANOE Interface')
@@ -206,14 +218,18 @@ class GoldConfigurator:
         """Explicitly share a saved profile; never start either builder."""
         panel = self.silver_panel
         try:
-            if panel.text() != panel.path.read_text(encoding='utf-8') and not panel.save():
+            if (panel.path is None or panel.text() != panel.path.read_text(encoding='utf-8')) and not panel.save():
                 return
+            if panel.path is None:
+                raise ValueError('Save a Silver profile before selecting it for Gold.')
             path = panel.path.relative_to(self.root).as_posix()
             widget, _ = self.field_widgets['build_profile']
             choices = list(widget.cget('values'))
             if path not in choices:
                 widget.configure(values=[*choices, path])
-            self.variables['build_profile'].set(path)
+            profile = self.variables['build_profile']
+            assert isinstance(profile, tk.StringVar)
+            profile.set(path)
             self.tabs.select(self.settings_page)
             self.status.set('Silver profile selected for Gold. Build Silver first if its required artifacts do not yet exist.')
         except Exception as error:
@@ -350,11 +366,11 @@ class GoldConfigurator:
 
     def refresh_field_states(self):
         busy = self.busy or self.silver_panel.busy
-        priced = 'emissions_price' in self.variables['emissions_policy'].get()
+        priced = 'emissions_price' in str(self.variables['emissions_policy'].get())
         pipelines = self.variables['pipelines'].get()
         active = {'prices': priced, 'fallback': priced,
-                  'storage': 'minimum_point_source_fraction' in self.variables['storage_requirement'].get(),
-                  'cumulative': 'minimum_cumulative_activity' in self.variables['storage_requirement'].get(),
+                  'storage': 'minimum_point_source_fraction' in str(self.variables['storage_requirement'].get()),
+                  'cumulative': 'minimum_cumulative_activity' in str(self.variables['storage_requirement'].get()),
                   'impedance': pipelines}
         active.update({f'{tech}_pipeline_eos_stack_count': pipelines for tech in ('co2', 'gsl', 'h2', 'metoh')})
         for key, (widget, state) in self.field_widgets.items():
@@ -379,11 +395,15 @@ class GoldConfigurator:
             except Exception as error:
                 self.template = previous
                 for key, value in previous_values.items():
-                    self.variables[key].set(value)
+                    variable = self.variables[key]
+                    if isinstance(variable, tk.BooleanVar):
+                        variable.set(bool(value))
+                    else:
+                        variable.set(str(value))
                 self.bundle = previous_bundle
                 self.table.delete(*self.table.get_children())
                 for row in previous_rows:
-                    self.table.insert('', 'end', values=row)
+                    self.table.insert('', 'end', values=tuple(row))
                 self.status.set(previous_status)
                 self.refresh_buttons()
                 messagebox.showerror('Cannot load recipe', str(error))
@@ -439,7 +459,10 @@ class GoldConfigurator:
         self.start([sys.executable, 'scripts/plan_gold_experiment.py', '--prepare', str(self.bundle), '--dialog-prompts'], 'Preparing Gold', self.bundle)
 
     def run_batch(self):
-        self.start([sys.executable, '-m', 'geocanoe.execution.batch', '--config', str(self.temoa_panel.runset / 'batch.toml')], 'Running batch', self.temoa_panel.bundle)
+        runset = self.temoa_panel.runset
+        if runset is None:
+            raise ValueError('Generate TEMOA run configurations before running a batch.')
+        self.start([sys.executable, '-m', 'geocanoe.execution.batch', '--config', str(runset / 'batch.toml')], 'Running batch', self.temoa_panel.bundle)
 
     def start(self, command, label, destination):
         if self.busy or self.silver_panel.busy or self.closing:
@@ -459,7 +482,8 @@ class GoldConfigurator:
                     try:
                         for line in process.stdout:
                             if line.startswith(PROMPT_PREFIX):
-                                event, response = threading.Event(), []
+                                event = threading.Event()
+                                response: list[str] = []
                                 self.messages.put(('prompt', (json.loads(line[len(PROMPT_PREFIX):]), event, response)))
                                 while not event.wait(.1):
                                     if job.cancelled.is_set():
@@ -487,6 +511,7 @@ class GoldConfigurator:
                 kind, value = self.messages.get_nowait()
                 if kind == 'prompt':
                     request, event, response = value
+                    assert self.job is not None
                     accepted = not self.job.cancelled.is_set() and self.ask_exclusion(request)
                     response.append('y' if accepted else 'n')
                     event.set()
@@ -499,6 +524,7 @@ class GoldConfigurator:
                 else:
                     code, label, destination = value
                     self.worker.join()
+                    assert self.job is not None
                     cancelled = self.job.cancelled.is_set()
                     self.busy = False
                     for widget, state in self.controls:
@@ -545,7 +571,7 @@ class GoldConfigurator:
             audit = (self.root / audit_lines[-1]).resolve()
             def open_audit():
                 try:
-                    os.startfile(str(audit))
+                    open_audit_file(audit)
                 except OSError as error:
                     messagebox.showerror('Cannot open audit', str(error), parent=dialog)
             ttk.Button(buttons, text='Open audit CSV', command=open_audit).pack(side='left', padx=12)

@@ -114,5 +114,11 @@ module = [
     "tqdm.*",
     "xyzservices.*",
     "yaml.*",
+    "atlite.*",
+    "cdsapi.*",
+    "gdown.*",
+    "pyarrow.*",
+    "scipy.*",
+    "turbine_models.*",
 ]
 ignore_missing_imports = true

@@ -59,7 +59,8 @@ def annual_assignment(output, settings, weather_month):
             raise ValueError("Wind resource cache checksum/policy mismatch.")
         with xr.open_dataset(path, engine="netcdf4") as ds:
             return ds.load()
-    total, count = None, 0
+    total: xr.DataArray | None = None
+    count = 0
     for month in range(1, 13):
         print(
             f"Wind resource classification: annual mean, month {month:02d}/12",
@@ -85,7 +86,7 @@ def annual_assignment(output, settings, weather_month):
             inclusive="left",
         )
     )
-    if count != expected:
+    if total is None or count != expected:
         raise ValueError("Resource assignment requires a complete weather year.")
     mean = total / count
     result = xr.Dataset(

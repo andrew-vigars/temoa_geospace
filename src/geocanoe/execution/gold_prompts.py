@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from typing import Any
 
 PROMPT_PREFIX = 'GOLD_INPUT_REQUEST='
 OUTLIER_PROMPT = 'Continue the schema build and exclude these outliers? [y/n]: '
@@ -20,13 +21,14 @@ def request_input(prompt):
 
 def run_build(command, root, log_path, *, dialog=False, auto_exclude=False):
     """Forward every prompt, including separate site and CO2 exclusion prompts."""
-    context = deque(maxlen=25)
-    decisions = []
+    context: deque[str] = deque(maxlen=25)
+    decisions: list[dict[str, Any]] = []
     if type(auto_exclude) is not bool:
         raise ValueError('Auto-exclude outliers must be true or false.')
     with log_path.open('w', encoding='utf-8') as stream:
         with subprocess.Popen(command, cwd=root, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', bufsize=1) as child:
+            assert child.stdout is not None and child.stdin is not None
             try:
                 for line in child.stdout:
                     stream.write(line)

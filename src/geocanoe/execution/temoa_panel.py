@@ -4,6 +4,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import tomllib
+from typing import Any
 
 import tomlkit
 
@@ -17,9 +18,14 @@ class TemoaPanel(ttk.Frame):
         super().__init__(parent, padding=12)
         self.root, self.on_change = root, on_change
         self.get_batch_settings = get_batch_settings
-        self.bundle = self.runset = None
-        self.cases, self.enabled, self.fields, self.controls = [], {}, {}, []
-        self.field_widgets, self.field_labels, self.groups = {}, {}, {}
+        self.bundle: Path | None = None
+        self.runset: Path | None = None
+        self.cases, self.enabled = [], {}
+        self.fields: dict[str, tuple[tk.BooleanVar | tk.StringVar, str]] = {}
+        self.controls: list[tuple[ttk.Widget, str]] = []
+        self.field_widgets: dict[str, tuple[ttk.Widget, str]] = {}
+        self.field_labels: dict[str, ttk.Label] = {}
+        self.groups: dict[str, ttk.LabelFrame] = {}
         self.busy = False
         ttk.Label(self, text='TEMOAv4 run configurations', font=('Segoe UI', 16, 'bold')).pack(anchor='w')
         ttk.Label(self, text='Choose prepared Gold cases → Configure solver and run options → Generate configurations and run a batch.').pack(anchor='w', pady=(0, 10))
@@ -74,6 +80,8 @@ class TemoaPanel(ttk.Frame):
                 label = ttk.Label(container, text=key)
                 label.grid(row=row, column=0, sticky='w', padx=(0, 16), pady=2)
                 label.bind('<MouseWheel>', wheel)
+                variable: tk.BooleanVar | tk.StringVar
+                widget: ttk.Widget
                 if type(value) is bool and path != 'morris.seed':
                     variable = tk.BooleanVar(value=value)
                     widget = ttk.Checkbutton(container, variable=variable)
@@ -146,10 +154,12 @@ class TemoaPanel(ttk.Frame):
         name = self.fields['solver.name'][0].get()
         if name != self.previous_solver:
             self.previous_solver = name
-            self.fields['solver.options'][0].set('{}')
+            options = self.fields['solver.options'][0]
+            assert isinstance(options, tk.StringVar)
+            options.set('{}')
 
     def field_enabled(self, path):
-        mode = self.fields['scenario_mode'][0].get().lower()
+        mode = str(self.fields['scenario_mode'][0].get()).lower()
         mode_sections = {'MGA': 'mga', 'myopic': 'myopic', 'morris': 'method_of_morris',
                          'SVMGA': 'svmga', 'monte_carlo': 'monte_carlo'}
         section = path.split('.')[0]
@@ -160,27 +170,27 @@ class TemoaPanel(ttk.Frame):
         if path == 'plot_commodity_network':
             return self.fields['source_trace'][0].get()
         if path == 'save_duals':
-            return self.fields['solver.name'][0].get().lower() != 'appsi_highs'
+            return str(self.fields['solver.name'][0].get()).lower() != 'appsi_highs'
         return True
 
     def refresh_dependencies(self):
         for path, (widget, state) in self.field_widgets.items():
             active = not self.busy and self.field_enabled(path)
-            widget.configure(state=state if active else 'disabled')
+            widget.configure({'state': state if active else 'disabled'})
             self.field_labels[path].state(['!disabled'] if active else ['disabled'])
         for path, group in self.groups.items():
             active = not self.busy and any(self.field_enabled(key) for key in self.fields if key.startswith(path + '.'))
             group.state(['!disabled'] if active else ['disabled'])
 
     def settings(self):
-        settings = {}
+        settings: dict[str, Any] = {}
         for path, (variable, kind) in self.fields.items():
             if not self.field_enabled(path):
                 # Keep stashed form values; only active choices affect this run.
                 if path in {'plot_commodity_network', 'save_duals'}:
                     settings[path] = False
                 continue
-            value = variable.get()
+            value: Any = variable.get()
             if kind == 'literal':
                 try:
                     value = tomllib.loads('value = ' + value)['value']
@@ -283,7 +293,7 @@ class TemoaPanel(ttk.Frame):
     def set_busy(self, busy):
         self.busy = busy
         for widget, state in self.controls:
-            widget.configure(state='disabled' if busy else state)
+            widget.configure({'state': 'disabled' if busy else state})
         for button in [self.load_button, self.load_config_button]:
             button.configure(state='disabled' if busy else 'normal')
         for button in [*self.selection_buttons, self.generate_button]:

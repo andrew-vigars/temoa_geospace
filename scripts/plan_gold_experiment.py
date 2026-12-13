@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import json
+from typing import Any
 
 from geocanoe.execution.experiment import create_plan, digest, verify_inputs, write_json, write_report
 from geocanoe.paths import find_project_root
@@ -36,7 +37,7 @@ def main():
     verify_inputs(root, plan)
     if digest(destination / 'recipe.toml') != plan['prepared_recipe_sha256']:
         raise ValueError('Experiment recipe changed since planning; create a new plan.')
-    record = {'status': 'preparing'}
+    record: dict[str, Any] = {'status': 'preparing'}
     write_json(destination / 'preparation.json', record)
     try:
         inventory = prepare(destination / 'recipe.toml', build=True, **({'dialog_prompts': True} if args.dialog_prompts else {}))

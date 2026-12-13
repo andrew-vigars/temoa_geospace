@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import signal
 import subprocess
+import sys
 import threading
 
 
@@ -17,7 +18,7 @@ class WorkflowProcess:
         with self._lock:
             if self.cancelled.is_set():
                 raise RuntimeError('Operation cancelled before launch.')
-            if os.name == 'nt':
+            if sys.platform == 'win32':
                 kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
             else:
                 kwargs['start_new_session'] = True
@@ -35,7 +36,7 @@ class WorkflowProcess:
             process = self.process
         if process is None:
             return
-        if os.name == 'nt':
+        if sys.platform == 'win32':
             result = subprocess.run(
                 ['taskkill', '/PID', str(process.pid), '/T', '/F'],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,

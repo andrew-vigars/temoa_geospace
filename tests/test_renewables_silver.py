@@ -16,6 +16,17 @@ from geocanoe.schema.renewables import apply_bundle, validate_bundle
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.parametrize('missing_module', ['physical', 'xr'])
+@pytest.mark.parametrize('operation', ['weather', 'exports'])
+def test_optional_weather_dependencies_fail_with_install_guidance(monkeypatch, tmp_path, missing_module, operation):
+    monkeypatch.setattr(stage, missing_module, None)
+    with pytest.raises(ImportError, match='Install GeoCANOE renewable dependencies'):
+        if operation == 'weather':
+            stage.monthly_weather([], tmp_path, tmp_path, None, 2018)
+        else:
+            stage.refresh_parameter_exports(tmp_path)
+
+
 def test_dated_run_directory_reuses_identity_and_legacy_runs(tmp_path):
     source_hash = "0123456789abcdef"
     before = datetime.now(timezone.utc).replace(microsecond=0)

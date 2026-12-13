@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib
+from inspect import getfile
 import json
 from pathlib import Path
 import subprocess
@@ -59,7 +60,7 @@ def build(config_path: Path, root: Path | None = None) -> Path:
         setup = importlib.import_module('canoe_fuel.setup')
         costs = importlib.import_module('canoe_fuel.costvariable')
         for module in (common, setup, costs):
-            if Path(module.__file__).resolve().parent.parent != repo:
+            if Path(getfile(module)).resolve().parent.parent != repo:
                 raise ValueError('Imported canoe_fuel does not match configured sister repo')
         cfg = common.CANOEFuelConfig.validate_from_toml(upstream_config)
         if cfg.eia_year != provenance['source']['aeo_year'] or provenance['source']['scenario'] != f'ref{cfg.eia_year}':
@@ -93,7 +94,7 @@ def build(config_path: Path, root: Path | None = None) -> Path:
     manifest = dict(
         stage='Silver upstream gasoline reference only', upstream_commit=revision,
         adapter_config=settings, upstream_config_sha256=sha256(upstream_config),
-        upstream_functions={str(Path(m.__file__).name): sha256(Path(m.__file__)) for m in (common, setup, costs)},
+        upstream_functions={Path(getfile(m)).name: sha256(Path(getfile(m))) for m in (common, setup, costs)},
         source=provenance, adapter_config_sha256=sha256(config_path),
         annual_basis='Unit fuel price; no period-duration multiplication. Demand remains annual.',
         missing_jurisdictions=sorted({'AB','BC','MB','NB','NL','NS','NT','NU','ON','PE','QC','SK','YT'} - {dict(NLLAB='NL', PEI='PE').get(p,p) for p in cfg.province_list if p != 'CAN'}),

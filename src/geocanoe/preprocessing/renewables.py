@@ -7,11 +7,14 @@ import calendar
 import csv
 from datetime import datetime, timezone
 import json
+from inspect import getfile
 import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 import tomllib
+from types import ModuleType
+from typing import Any
 
 import geopandas as gpd
 import matplotlib
@@ -49,9 +52,14 @@ from geocanoe.preprocessing.atb_wind import (
     wind_mapping,
 )
 
+xr: ModuleType | None
+physical: ModuleType | None
 try:
-    import xarray as xr
-    from geocanoe.preprocessing import renewables_weather as physical
+    import xarray as _xarray
+    from geocanoe.preprocessing import renewables_weather as _physical
+
+    xr = _xarray
+    physical = _physical
 except ImportError:
     # Stage registration must not require optional weather libraries when disabled.
     xr = None
@@ -371,13 +379,15 @@ def select_costs(settings, root):
 
 def monthly_weather(items, bronze, cache, bounds, year, engine="netcdf4"):
     """Cache prepared regional weather independently of output resolution/technology."""
+    if physical is None or xr is None:
+        raise ImportError('Install GeoCANOE renewable dependencies to prepare weather.')
     raw = {
         item["feature"]: sha256(bronze / f"{item['request_id']}.payload")
         for item in items
     }
     import ast
 
-    source = Path(physical.__file__).read_text()
+    source = Path(getfile(physical)).read_text()
     preparation = identity(
         {
             node.name: ast.get_source_segment(source, node)
@@ -455,7 +465,7 @@ def monthly_weather(items, bronze, cache, bounds, year, engine="netcdf4"):
 def gold_tables(annual, crosswalk, costs, settings, output):
     """Annual Temoa v4 CSV inputs; currency reconciliation is explicit downstream."""
     output.mkdir(parents=True, exist_ok=True)
-    currency = {"target_currency": "USD2023", "multiplier": 1.0}
+    currency: dict[str, Any] = {"target_currency": "USD2023", "multiplier": 1.0}
     if "currency_basis" in settings:
         path = find_project_root() / settings["currency_basis"]
         source = tomllib.loads(path.read_text())
@@ -473,7 +483,7 @@ def gold_tables(annual, crosswalk, costs, settings, output):
     ).get("enabled", False):
         raise ValueError("Selectable wind Gold export requires shared capacity limits.")
     period, vintage = settings["model_period"], settings["vintage"]
-    tables = {
+    tables: dict[str, list[dict[str, Any]]] = {
         name: []
         for name in [
             "technology",
@@ -547,6 +557,7 @@ def gold_tables(annual, crosswalk, costs, settings, output):
         for region, row in annual.iterrows():
             regional_investment, regional_fixed = investment, fixed
             if assigned and tech.tech == "WIND_GEN":
+                assert mixture is not None
                 fractions = mixture.loc[str(region)]
                 values = {}
                 for metric in ["OCC", "GCC", "Fixed O&M"]:
@@ -878,6 +889,8 @@ def validate_wind_resource_identity(record, settings):
 
 def refresh_parameter_exports(output, settings_path=None):
     """Re-export Gold parameters without rerunning unchanged weather/CF conversion."""
+    if physical is None or xr is None:
+        raise ImportError('Install GeoCANOE renewable dependencies to refresh exports.')
     root = find_project_root()
     output = Path(output)
     settings_path = (
@@ -970,7 +983,7 @@ def run_renewables_build(
             flush=True,
         )
         return []
-    if physical is None:
+    if physical is None or xr is None:
         raise RuntimeError(
             'Install renewable dependencies with pip install -e ".[renewables]"'
         )
@@ -1025,7 +1038,7 @@ def run_renewables_build(
     identities = {
         "settings": sha256(settings_path),
         "crosswalk": sha256(root / settings["technology_crosswalk"]),
-        "physical": sha256(physical.__file__),
+        "physical": sha256(getfile(physical)),
         "stage": sha256(__file__),
         "wind_assignment": sha256(Path(__file__).with_name("wind_assignment.py")),
         "atb_audit": sha256(root / settings["atb_selection_manifest"]),
@@ -1188,6 +1201,8 @@ def run_renewables_build(
             if resource_assignment is not None and not assignment_written:
                 from geocanoe.preprocessing.wind_assignment import regional_mix
 
+                if land_weights is None:
+                    raise ValueError('Resource-assigned wind requires land-exclusion weights.')
                 regional_mix(
                     resource_assignment, land_weights["wind"], regions, settings, output
                 )

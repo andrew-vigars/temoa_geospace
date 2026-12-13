@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import webbrowser
 
 
-def validate_selection(value: dict, database: Path) -> dict:
+def validate_selection(value: object, database: Path) -> dict:
     """Reject malformed selections and selections belonging to another run."""
     if not isinstance(value, dict) or value.get("version") != 1:
         raise ValueError("Unsupported region selection format.")
@@ -203,6 +203,8 @@ def serve_map(database: Path, map_path: Path, *, open_browser: bool = True, keep
     clients = MapClients()
 
     class Handler(BaseHTTPRequestHandler):
+        server: ThreadingHTTPServer
+
         def reply(self, status: int, data: bytes, content_type: str = "application/json") -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
