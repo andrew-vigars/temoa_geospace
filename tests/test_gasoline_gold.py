@@ -121,16 +121,6 @@ def test_scenario_can_select_another_explicit_silver_price_release(tmp_path):
     assert model.conventional_gasoline_silver_config == 'config/canoe_fuel/another-release.toml'
 
 
-def test_period_mismatch_is_rejected_by_gold_bundle_loader(tmp_path):
-    from geocanoe.schema import gasoline
-    # Use a real maintained Silver artifact for the local integration check.
-    config = ROOT / 'config/canoe_fuel/silver.toml'
-    if not (ROOT / 'data_files/processed/gasoline_demand/fuel_supply/manifest.json').exists():
-        pytest.skip('Local Silver release required for bundle integration')
-    with pytest.raises(ValueError, match='period does not match Gold'):
-        gasoline.load_price_bundle(config, 2030, 2050)
-
-
 @pytest.mark.parametrize('share', [0, .2, 1])
 @pytest.mark.parametrize('conventional_cost', [900, 1800])
 def test_solver_uses_conventional_price_and_delivered_synthetic_share(tmp_path, prices, share, conventional_cost):

@@ -12,6 +12,12 @@ OUTLIER_PROMPT = 'Continue the schema build and exclude these outliers? [y/n]: '
 
 
 def request_input(prompt):
+    """Emit a machine-readable Gold decision request and read one response.
+
+    Print the reserved prefix plus a JSON prompt to stdout, then read stdin.
+    Return stripped response text; missing input raises ``EOFError``. The
+    desktop relay recognizes this protocol without parsing ordinary log text.
+    """
     print(PROMPT_PREFIX + json.dumps({'prompt': prompt}), flush=True)
     answer = sys.stdin.readline()
     if not answer:
@@ -20,7 +26,19 @@ def request_input(prompt):
 
 
 def run_build(command, root, log_path, *, dialog=False, auto_exclude=False):
-    """Forward every prompt, including separate site and CO2 exclusion prompts."""
+    """Relay Gold subprocess logs and explicit outlier decisions, preserving audits.
+
+    ``command`` runs in repository ``root`` with piped text streams. ``log_path``
+    receives combined output. With ``dialog=True``, requests are relayed to the
+    parent UI; otherwise the terminal asks the user. ``auto_exclude=True`` may
+    answer only the recognized graph-snap outlier prompt automatically.
+
+    Return the child exit code. Each decision records its response/source and,
+    when available, a copied audit CSV and checksum beside the log. Invalid
+    yes/no responses fail; exceptions terminate and wait for the child. This
+    wrapper builds Gold through the supplied command and does not launch solves
+    on its own.
+    """
     context: deque[str] = deque(maxlen=25)
     decisions: list[dict[str, Any]] = []
     if type(auto_exclude) is not bool:

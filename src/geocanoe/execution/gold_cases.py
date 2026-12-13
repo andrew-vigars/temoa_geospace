@@ -7,6 +7,29 @@ import re
 
 
 def model_cases(settings):
+    """Expand a model-based sensitivity recipe into distinct scenario records.
+
+    ``settings`` contains ``matrix.name``, a complete base ``model`` dictionary
+    and optional ``axes`` mapping dotted model paths to value lists. Iterate
+    their Cartesian product in input order, copy the model for each case and
+    zero inactive policy quantities before deduplicating effective settings.
+
+    Yields
+    ------
+    dict
+        A filename stem, complete scenario ``document`` and preview policy
+        values. Shares/storage fractions use ``[0, 1]``; cumulative storage is
+        tonnes CO2e and carbon prices are CAD2020/t CO2e. Scenario identities
+        use a sanitized experiment prefix plus a sequential case number.
+
+    Notes
+    -----
+    Reject empty axes, more than 10,000 combinations, unusable experiment names
+    or unknown terminal setting keys with ``ValueError``. The planner performs
+    definitive model validation later. This generator writes no files, mutates
+    no seed model, and can yield fewer cases than the raw product when inactive
+    choices collapse to the same effective model.
+    """
     axes = settings.get('axes', {})
     count = math.prod(len(values) for values in axes.values())
     if not count or count > 10000:

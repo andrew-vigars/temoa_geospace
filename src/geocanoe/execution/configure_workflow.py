@@ -39,7 +39,26 @@ def open_audit_file(path: Path) -> None:
 
 
 class GoldConfigurator:
+    """Coordinate the desktop Silver, Gold and TEMOA configuration workflow.
+
+    This controller owns the Tk window, Gold form, case preview and active
+    experiment bundle. SilverPanel owns its build profile; TemoaPanel owns
+    solver settings and run selection. Saving a recipe, planning Gold,
+    preparing databases and running solves are separate user actions.
+
+    Long operations run as subprocesses in worker threads. Workers put logs,
+    prompts and completion records on ``messages``; ``poll`` performs Tk
+    updates on the main thread. ``job`` owns process-tree cancellation and
+    ``closing`` defers window destruction until active work has stopped.
+    """
     def __init__(self, window, root, recipe):
+        """Build the three-tab interface from a repository root and seed recipe.
+
+        ``window`` is the Tk root, ``root`` the repository Path, and ``recipe`` a
+        model, scenario or experiment TOML. Load/validate the seed, build controls,
+        register callbacks and schedule message polling. No data build or solve
+        starts merely by opening the application.
+        """
         self.window, self.root = window, root
         self.template = self.read_template(recipe)
         self.variables: dict[str, tk.BooleanVar | tk.StringVar] = {}
@@ -209,13 +228,19 @@ class GoldConfigurator:
         window.protocol('WM_DELETE_WINDOW', self.close)
 
     def scroll_settings(self, event):
+        """Scroll the Gold form for a Tk mouse-wheel event and consume the event."""
         if event.delta:
             amount = -int(event.delta / 120) or (-1 if event.delta > 0 else 1)
             self.settings_canvas.yview_scroll(amount, 'units')
         return 'break'
 
     def use_silver_profile(self):
-        """Explicitly share a saved profile; never start either builder."""
+        """Hand a validated, saved Silver profile to the Gold form without building.
+
+        Prompt to save changed or unsaved profile values, require a path within
+        the repository, update the profile selector and show Gold settings.
+        Invalid profiles or paths are displayed as errors in the existing window.
+        """
         panel = self.silver_panel
         try:
             if (panel.path is None or panel.text() != panel.path.read_text(encoding='utf-8')) and not panel.save():
@@ -237,13 +262,16 @@ class GoldConfigurator:
                                  f'Save the profile inside this repository before using it in Gold.\n{error}')
 
     def review(self):
+        """Preview valid cases and select the generation tab only on success."""
         if self.preview():
             self.tabs.select(self.run_page)
 
     def options(self, glob):
+        """Return sorted repository-relative paths matching a form dropdown pattern."""
         return [p.relative_to(self.root).as_posix() for p in sorted(self.root.glob(glob))]
 
     def field(self, parent, key, label, options=None):
+        """Register a labeled string input or readonly choice under a form key."""
         row = parent.grid_size()[1]
         variable = tk.StringVar()
         self.variables[key] = variable
@@ -256,6 +284,7 @@ class GoldConfigurator:
         self.field_labels[key] = caption
 
     def check(self, parent, key, label):
+        """Register a boolean form variable and its enabled-state-tracked checkbox."""
         variable = tk.BooleanVar()
         self.variables[key] = variable
         widget = ttk.Checkbutton(parent, text=label, variable=variable)
@@ -264,6 +293,14 @@ class GoldConfigurator:
         self.field_widgets[key] = (widget, 'normal')
 
     def read_template(self, path):
+        """Normalize a model, scenario overlay or general experiment recipe for the UI.
+
+        Read ``path`` and the repository model defaults. General recipes retain
+        their matrix/batch settings; standalone model or scenario documents seed
+        a recipe with merged defaults and a preferred Silver profile. Return the
+        recipe dictionary. Incompatible table structures and legacy matrix-only
+        recipes raise ``ValueError``. No source TOML is modified.
+        """
         raw = tomllib.loads(path.read_text(encoding='utf-8'))
         defaults = tomllib.loads((self.root / 'registry/model.toml').read_text(encoding='utf-8'))
         if 'model' in raw:
@@ -294,6 +331,12 @@ class GoldConfigurator:
                 'batch': {'continue_on_failure': True, 'skip_completed': True, 'retry_failed': False}}
 
     def populate(self):
+        """Render the current recipe into human-facing form variables.
+
+        Convert stored fractions to percentages, represent numeric axes with commas
+        and categorical axes with `` + ``, and suggest a new experiment directory.
+        This changes UI state only; it does not save the resulting values.
+        """
         m, model, b = self.template['matrix'], self.template['model'], self.template['batch']
         axes = self.template.get('axes', {})
         def numeric(path, scale=1):
@@ -336,18 +379,22 @@ class GoldConfigurator:
             self.variables[key].set(value)
 
     def edited(self, *_):
+        """Invalidate the current Gold bundle/preview when scenario settings change."""
         self.bundle = None
         self.table.delete(*self.table.get_children())
         self.status.set('Settings changed. Review the cases, then generate a new plan.')
         self.refresh_buttons()
 
     def batch_settings(self):
+        """Return the current boolean continuation, skipping and retry form values."""
         return {key: self.variables[key].get() for key in ('continue_on_failure', 'skip_completed', 'retry_failed')}
 
     def batch_edited(self, *_):
+        """Invalidate saved TEMOA run selection after a batch-control edit."""
         self.temoa_panel.dirty()
 
     def refresh_buttons(self):
+        """Synchronize available actions across tabs with worker and bundle state."""
         busy = self.busy or self.silver_panel.busy
         job = self.job if self.busy else self.silver_panel.job
         cancelling = job is not None and job.cancelled.is_set()
@@ -365,6 +412,7 @@ class GoldConfigurator:
         self.refresh_field_states()
 
     def refresh_field_states(self):
+        """Enable only controls relevant to the selected policies and transport modes."""
         busy = self.busy or self.silver_panel.busy
         priced = 'emissions_price' in str(self.variables['emissions_policy'].get())
         pipelines = self.variables['pipelines'].get()
@@ -381,6 +429,7 @@ class GoldConfigurator:
         self.model_groups['[pipeline_costs]'].state(['!disabled'] if pipelines and not busy else ['disabled'])
 
     def load(self):
+        """Load a chosen seed TOML, restoring the previous form if validation fails."""
         path = filedialog.askopenfilename(title='Load model, scenario overlay, or experiment recipe', initialdir=self.root / 'registry', filetypes=[('TOML recipe', '*.toml')])
         if path:
             previous = self.template
@@ -409,6 +458,13 @@ class GoldConfigurator:
                 messagebox.showerror('Cannot load recipe', str(error))
 
     def validated(self):
+        """Return a validated recipe and fully expanded Gold cases for the current form.
+
+        Validate the Silver profile and each generated scenario through the same
+        loaders used by CLI construction. Temporary scenario TOMLs live under
+        ``.tmp`` and are removed on exit. Errors propagate to the calling UI action;
+        no persistent plan, Gold database or solver run is created.
+        """
         settings = recipe_from_form({k: v.get() for k, v in self.variables.items()}, self.template)
         load_geospatial_build_config(self.root / settings['matrix']['build_profile'])
         cases = list(scenario_cases(settings))
@@ -422,6 +478,7 @@ class GoldConfigurator:
         return settings, cases
 
     def show_cases(self, cases):
+        """Replace preview rows with case identities, percentages and policy values."""
         self.table.delete(*self.table.get_children())
         for case in cases:
             self.table.insert('', 'end', values=(case['document']['scenario']['id'], f"{case['share'] * 100:g}%",
@@ -430,6 +487,7 @@ class GoldConfigurator:
         self.status.set(f'{len(cases)} distinct cases. Full settings are recorded in each scenario and plan.json.')
 
     def preview(self):
+        """Validate and display cases; return success or show the error and return false."""
         try:
             _, cases = self.validated()
             self.show_cases(cases)
@@ -439,6 +497,13 @@ class GoldConfigurator:
             return False
 
     def generate(self):
+        """Save a new matrix recipe and launch isolated experiment planning.
+
+        Validate form values and require a new destination inside the repository.
+        Write a uniquely named recipe under ``config/scenario_matrices`` and start
+        the planning subprocess. Preparation and solving remain separate actions;
+        validation/launch errors are shown in the UI.
+        """
         try:
             settings, cases = self.validated()
             destination = (self.root / self.variables['output'].get()).resolve()
@@ -456,15 +521,31 @@ class GoldConfigurator:
             messagebox.showerror('Cannot generate plan', str(error))
 
     def prepare(self):
+        """Launch Gold preparation for the current planned experiment, without solving."""
         self.start([sys.executable, 'scripts/plan_gold_experiment.py', '--prepare', str(self.bundle), '--dialog-prompts'], 'Preparing Gold', self.bundle)
 
     def run_batch(self):
+        """Launch the batch runner for the saved TEMOA runset.
+
+        A generated runset must exist; otherwise raise ``ValueError``. Use the
+        runset's batch TOML and experiment destination for progress and completion
+        handling. The batch runner, not the UI, owns individual solve provenance.
+        """
         runset = self.temoa_panel.runset
         if runset is None:
             raise ValueError('Generate TEMOA run configurations before running a batch.')
         self.start([sys.executable, '-m', 'geocanoe.execution.batch', '--config', str(runset / 'batch.toml')], 'Running batch', self.temoa_panel.bundle)
 
     def start(self, command, label, destination):
+        """Run one workflow command off the Tk thread and enqueue its events.
+
+        ``command`` is an argument list executed from the repository root;
+        ``label`` identifies the operation and ``destination`` identifies its
+        experiment directory. Ignore launch requests while busy or closing.
+        Consume combined output, relay structured input prompts and report an exit
+        code through ``messages``. ``poll`` owns all Tk updates; cancellation uses
+        the active ``WorkflowProcess`` rather than blocking the event loop.
+        """
         if self.busy or self.silver_panel.busy or self.closing:
             return
         self.job = job = WorkflowProcess()
@@ -506,6 +587,12 @@ class GoldConfigurator:
         self.worker.start()
 
     def poll(self):
+        """Drain worker messages on the Tk thread and schedule the next poll.
+
+        Append logs, answer explicit outlier prompts, join completed workers and
+        update experiment/runset controls. During shutdown, finish closing only
+        after both the Gold/TEMOA worker and the independent Silver worker stop.
+        """
         try:
             while True:
                 kind, value = self.messages.get_nowait()
@@ -545,6 +632,13 @@ class GoldConfigurator:
         self.window.after(150, self.poll)
 
     def ask_exclusion(self, request):
+        """Show an explicit outlier decision with log context and an optional audit link.
+
+        ``request`` is the structured prompt emitted by the Gold relay. Return
+        true only for acceptance; closing or rejecting returns false. This modal
+        decision preserves the build's yes/no boundary rather than silently
+        excluding facility/site inputs on the user's behalf.
+        """
         dialog = self.prompt_dialog = tk.Toplevel(self.window)
         dialog.title('Gold build — review exclusion decision')
         dialog.geometry('900x540')
@@ -583,6 +677,7 @@ class GoldConfigurator:
         return result[0]
 
     def cancel(self):
+        """Request cancellation of active workflow processes and refresh UI state."""
         if self.busy and self.job is not None:
             self.job.cancel()
             self.status.set('Cancelling operation and its child processes…')
@@ -594,11 +689,13 @@ class GoldConfigurator:
         self.refresh_buttons()
 
     def close(self):
+        """Request cancellation and defer window destruction until workers have stopped."""
         self.closing = True
         self.cancel()
         self.finish_close()
 
     def finish_close(self):
+        """Destroy any prompt and the main window once no worker remains active."""
         if self.busy or self.silver_panel.busy:
             self.window.after(100, self.finish_close)
         else:
@@ -606,6 +703,12 @@ class GoldConfigurator:
 
 
 def main():
+    """Open the desktop configurator with the selected seed recipe, tab or experiment.
+
+    Parse CLI options, discover the repository, create the Tk root and enter
+    its event loop. Opening an existing experiment is a configuration handoff,
+    not an instruction to rebuild or solve it automatically.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=Path('registry/model.toml'))
     parser.add_argument('--experiment', type=Path, help='Open a prepared experiment on the TEMOA configurations tab.')

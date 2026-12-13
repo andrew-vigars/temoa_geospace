@@ -18,6 +18,12 @@ from geocanoe.paths import find_project_root
 
 
 def load_settings(config_path=None, root=None):
+    """Read the EIA import configuration and return root, resolved TOML path and settings.
+
+    Default to ``config/canoe_fuel/bronze.toml`` inside the supplied/discovered
+    root. Require the explicit CANOE_CLOUD provider and a basename-only payload
+    filename. This validates import settings, not the source response itself.
+    """
     root = Path(root) if root else find_project_root()
     path = Path(config_path) if config_path else Path('config/canoe_fuel/bronze.toml')
     path = (root / path).resolve()
@@ -30,7 +36,13 @@ def load_settings(config_path=None, root=None):
 
 
 def resolve_source(root, settings):
-    """Resolve an explicit artifact or the newest available acquisition folder."""
+    """Locate the configured EIA artifact without changing the sibling data lake.
+
+    Use an explicit ``source_path`` when supplied; otherwise choose the last
+    sorted acquisition-directory match for the configured filename. Return a
+    Path or raise ``FileNotFoundError`` when no capture is available. This does
+    not fetch current EIA data or guarantee payload completeness.
+    """
     if settings.get('source_path'):
         return root / settings['source_path']
     directory = root / settings['source_dir']
@@ -41,7 +53,14 @@ def resolve_source(root, settings):
 
 
 def read_response(path, settings):
-    """Validate edition, scope, completeness and unique EIA observation keys."""
+    """Validate and decode a complete raw CANOE_CLOUD EIA response.
+
+    ``path`` identifies JSON bytes and ``settings`` pins the edition, scenario,
+    table, geographic scope and required years. Return the unconverted response
+    rows as a DataFrame. Optional checksum mismatch, truncated pagination,
+    duplicate observation keys or incompatible scope raises ``ValueError``.
+    Original values and units are retained for later Silver selection.
+    """
     if settings.get('source_sha256') and sha256(path) != settings['source_sha256']:
         raise ValueError('EIA source checksum mismatch')
     payload = json.loads(Path(path).read_text(encoding='utf-8'))
@@ -72,7 +91,13 @@ def read_response(path, settings):
 
 
 def validate_bronze(config_path=None, root=None):
-    """Verify a local Bronze cache against its release pin and manifest."""
+    """Check the local EIA Bronze capture against current settings and its manifest.
+
+    Return ``(payload_path, response_rows, manifest)`` after verifying byte
+    identity, configured source scope and row count. Read/parse failures
+    propagate; stale settings or hashes raise ``ValueError``. No files are
+    refreshed, downloaded or rewritten during validation.
+    """
     root, config_path, settings = load_settings(config_path, root)
     raw = root / settings['raw_dir']
     path = raw / settings['filename']
@@ -86,6 +111,14 @@ def validate_bronze(config_path=None, root=None):
 
 
 def acquire_fuel_supply(config_path=None, root=None):
+    """Import a complete local EIA response into GeoCANOE Bronze, or reuse a verified cache.
+
+    Optional ``config_path`` and ``root`` select import settings and repository.
+    Return the raw directory after taking its acquisition lock, staging a byte-
+    identical local copy, validating completeness and publishing a manifest.
+    A present capture is validated rather than silently replaced. The sibling
+    CANOE_CLOUD source is read-only; no network fetch or price conversion occurs.
+    """
     root, config_path, settings = load_settings(config_path, root)
     raw = root / settings['raw_dir']
     raw.mkdir(parents=True, exist_ok=True)
@@ -116,6 +149,7 @@ def acquire_fuel_supply(config_path=None, root=None):
 
 
 def main():
+    """Import or verify the configured EIA Bronze capture and print its directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path)
     args = parser.parse_args()

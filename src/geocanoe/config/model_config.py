@@ -47,7 +47,15 @@ SCENARIO_ID_PATTERN = re.compile(
 
 
 def validate_row_cost_options(raw: dict) -> dict:
-    """Validate independent ROW CAPEX and spatial penalty policies."""
+    """Normalize the independent ROW savings and spatial-penalty policies.
+
+    ``raw`` is the pipeline-costs table. Missing ROW fields receive defaults;
+    the returned dictionary contains a validated mode, penalty policy,
+    floating-point CAPEX multiplier and tuple of supported technologies.
+    The multiplier must lie in ``(0, 1]`` even when another mode is selected.
+    Invalid or duplicate choices raise ``ValueError``. No input is modified
+    and no costs are calculated here.
+    """
     mode = raw.get("row_cost_model", "none")
     policy = raw.get("row_penalty_policy", "retain")
     multiplier = raw.get("row_capex_multiplier", 0.7)
@@ -66,7 +74,12 @@ def validate_row_cost_options(raw: dict) -> dict:
 
 @dataclass(frozen=True)
 class ModelTimeConfig:
-    """Single optimization-period horizon defined by start and end years."""
+    """Single optimization-period boundaries, expressed as integer years.
+
+    ``start_year`` is the period label and ``end_year`` is exclusive. Their
+    difference is the duration used to translate cumulative policy targets
+    into annual model constraints; it does not create multiple solve periods.
+    """
 
     start_year: int
     end_year: int
@@ -80,7 +93,12 @@ class ModelTimeConfig:
 
 @dataclass(frozen=True)
 class ModelFinanceConfig:
-    """Discounting and default financing assumptions."""
+    """Real discount and default loan rates supplied to Gold.
+
+    Both fields are fractions, so ``0.03`` means three percent. The loader
+    requires rates in ``[0, 1)``. Financing is encoded for TEMOA rather than
+    folded into the engineering pipeline investment observations.
+    """
 
     global_discount_rate: float
     default_loan_rate: float
@@ -88,7 +106,14 @@ class ModelFinanceConfig:
 
 @dataclass(frozen=True)
 class ModelEmissionsConfig:
-    """Projection used to represent annual Silver emissions in Gold."""
+    """Annual facility-carbon projection and optional atmospheric pricing.
+
+    ``projection_method`` selects how Silver observations are represented in
+    the modeled year. ``price_per_tonne`` is CAD2020 per tonne of released
+    facility-origin CO2e. ``fallback_gasoline_emission_factor`` expresses
+    tonnes CO2e per tonne of conventional gasoline for the optional fallback
+    accounting route. The policy controls whether pricing is active.
+    """
 
     projection_method: str
     policy: str = "none"
@@ -98,7 +123,13 @@ class ModelEmissionsConfig:
 
 @dataclass(frozen=True)
 class ModelStorageConfig:
-    """Policy requirement for cumulative geological CO2 injection."""
+    """Optional minimum geological-injection target for the model horizon.
+
+    ``minimum_cumulative_activity`` is tonnes CO2e across the complete period;
+    ``point_source_fraction`` is a fraction of included point-source emissions.
+    ``requirement`` chooses which, if either, is enforced. These targets do
+    not themselves establish whole-system net-zero emissions or injectivity.
+    """
 
     requirement: str
     minimum_cumulative_activity: float
@@ -126,7 +157,13 @@ class ModelBasemapConfig:
 
 @dataclass(frozen=True)
 class ModelTransportModesConfig:
-    """Master switches for Gold transport-mode representations."""
+    """Select transport representations without changing Silver evidence.
+
+    Road, pipeline and transmission switches control their Gold technologies
+    and exchange processes. ``disabled_technologies`` removes individual
+    registered technologies in addition to those master switches. Electricity
+    transmission defaults to disabled; local generation remains available.
+    """
 
     roads_enabled: bool
     pipelines_enabled: bool
@@ -136,7 +173,16 @@ class ModelTransportModesConfig:
 
 @dataclass(frozen=True)
 class ModelPipelineCostsConfig:
-    """Pipeline cost-distance impedance and EOS capacity representation."""
+    """Gold pipeline CAPEX, operating-distance and capacity-curve policies.
+
+    ``impedance_scope`` selects which cost tables use weighted kilometres.
+    ``eos_stack_counts`` tiles each technology's economies-of-scale (EOS)
+    capacity curve. ROW eligibility comes from Silver evidence:
+    ``row_cost_model`` chooses component-derived or multiplier savings,
+    ``row_penalty_policy`` retains or overrides other CAPEX penalties, and
+    ``row_technologies`` limits the affected technologies. The two savings
+    modes never stack, and the ROW policy does not change OPEX distances.
+    """
 
     impedance_scope: str
     eos_stack_counts: dict[str, int]
@@ -148,7 +194,12 @@ class ModelPipelineCostsConfig:
 
 @dataclass(frozen=True)
 class ModelScenarioConfig:
-    """Identity and source of one scenario applied over global defaults."""
+    """Identity of the overlay whose effective settings are encoded in Gold.
+
+    ``scenario_id`` participates in artifact naming; ``description`` explains
+    the case in manifests. ``source_path`` is absent when only global defaults
+    were loaded. This record identifies configuration, not a solved run.
+    """
 
     scenario_id: str
     description: str
@@ -157,7 +208,15 @@ class ModelScenarioConfig:
 
 @dataclass(frozen=True)
 class ModelConfig:
-    """Validated canonical model settings loaded from ``registry/model.toml``."""
+    """Validated non-spatial inputs shared by Gold construction and diagnostics.
+
+    The grouped records describe time, financing, carbon policies, selected
+    basemap, transport and pipeline costs. Source and scenario paths preserve
+    provenance. The synthetic-gasoline requirement is a national mass fraction
+    in ``[0, 1]``; the conventional-price configuration points to separately
+    prepared Silver evidence. Construct this through ``load_model_config``
+    rather than bypassing its validation with ad hoc dictionaries.
+    """
 
     time: ModelTimeConfig
     finance: ModelFinanceConfig
@@ -269,7 +328,36 @@ def load_model_config(
     config_path: Path | str,
     scenario_path: Path | str | None = None,
 ) -> ModelConfig:
-    """Load global model defaults and apply an optional scenario overlay."""
+    """Load and validate the non-spatial settings used to construct Gold.
+
+    Parameters
+    ----------
+    config_path : Path or str
+        Global defaults, normally ``registry/model.toml``. Paths are expanded
+        and resolved against the current working directory.
+    scenario_path : Path or str, optional
+        Scenario TOML applied over the defaults. Nested tables are merged;
+        replacement values such as technology lists come from the scenario.
+
+    Returns
+    -------
+    ModelConfig
+        Frozen configuration records containing effective policy, transport,
+        time, finance and scenario identity values, with resolved source paths.
+
+    Raises
+    ------
+    FileNotFoundError
+        A requested configuration file does not exist.
+    ValueError
+        A section, scenario identity, value or policy combination is invalid.
+
+    Notes
+    -----
+    This reads configuration only. It does not rebuild Silver, create a
+    database or invoke TEMOA. Gold records these effective settings in its
+    manifest so that a scenario can be interpreted independently of the UI.
+    """
 
     config_path = Path(config_path).expanduser().resolve()
     if not config_path.is_file():

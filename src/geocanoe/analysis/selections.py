@@ -21,7 +21,14 @@ import webbrowser
 
 
 def validate_selection(value: object, database: Path) -> dict:
-    """Reject malformed selections and selections belonging to another run."""
+    """Validate an external region selection against one exact solved database.
+
+    ``value`` may be any decoded JSON value and must contain the supported
+    version, a valid name, nonempty region IDs and the resolved database path.
+    Return a copy with sorted unique region IDs. Malformed input or another
+    run's database identity raises ``ValueError``. This checks the selection
+    record, not whether every ID occurs in the database's result tables.
+    """
     if not isinstance(value, dict) or value.get("version") != 1:
         raise ValueError("Unsupported region selection format.")
     if value.get("database") != str(database.resolve()):
@@ -38,11 +45,22 @@ def validate_selection(value: object, database: Path) -> dict:
 
 
 def load_selection(path: Path, database: Path) -> dict:
+    """Read a saved JSON selection and validate its binding to ``database``.
+
+    Return the normalized selection dictionary. Read/parse errors propagate;
+    incompatible names, region lists or database identities raise ``ValueError``.
+    """
     return validate_selection(json.loads(path.read_text(encoding="utf-8")), database)
 
 
 def save_selection(value: dict, database: Path) -> Path:
-    """Create a named selection; never silently overwrite an existing selection."""
+    """Create a named, run-bound selection JSON without overwriting prior evidence.
+
+    Validate ``value`` for ``database`` and return its new path under the run's
+    ``region_selections`` directory. Create that directory when needed. An
+    existing name raises ``FileExistsError``; malformed selections raise
+    ``ValueError``. The solved database is not changed.
+    """
     value = validate_selection(value, database)
     folder = database.resolve().parent / "region_selections"
     folder.mkdir(exist_ok=True)
@@ -67,7 +85,14 @@ def install_selection_table(connection: sqlite3.Connection, selection: dict) -> 
 
 
 def region_matches(region: object, selected: set[str], transport: str = "touching") -> bool:
-    """Match exact nodes and CANOE's two-endpoint corridor region encoding."""
+    """Match a selected node set against node or two-endpoint corridor IDs.
+
+    Exact node IDs match directly. For corridor IDs such as ``R1-R2``,
+    ``touching`` includes either endpoint, ``within`` requires both, and
+    ``boundary`` requires exactly one. Unknown transport modes raise
+    ``ValueError``; unrecognized region encodings return false. Comparison uses
+    complete IDs rather than substring matching.
+    """
     if transport not in {"touching", "within", "boundary"}:
         raise ValueError("Unknown transport selection mode.")
     region = str(region)
@@ -81,7 +106,14 @@ def region_matches(region: object, selected: set[str], transport: str = "touchin
 
 
 def query_selection(database: Path, selection_path: Path, sql_path: Path) -> Path:
-    """Run diagnostic SQL against a read-only database, with a TEMP ID table."""
+    """Run diagnostic SQL on a read-only solved database with selected IDs available.
+
+    ``selection_path`` supplies a run-bound selection and ``sql_path`` one SQL
+    statement. A TEMP ``selected_regions`` table is installed for explicit
+    joins; the query must return rows. Return a newly created CSV under the
+    selection's ``sql_diagnostics`` directory. Existing output names are
+    rejected, and the source database is opened read-only.
+    """
     selection = load_selection(selection_path, database)
     folder = database.resolve().parent / "region_selections" / selection["name"] / "sql_diagnostics"
     folder.mkdir(parents=True, exist_ok=True)
@@ -99,7 +131,16 @@ def query_selection(database: Path, selection_path: Path, sql_path: Path) -> Pat
 
 
 def export_selection(database: Path, request: dict) -> Path:
-    """Export a UI selection without trusting client-supplied paths or table SQL."""
+    """Write a scoped workbook plus companion subset database and SQL script.
+
+    ``request`` contains a run-bound selection, safe workbook filename,
+    available output-table names and optional corridor scope. Return the final
+    workbook Path. Validate client values and stage exports in a temporary
+    directory before creating outputs under the run's selection folder.
+    Existing names raise ``FileExistsError``; invalid requests raise
+    ``ValueError``. The original solved database is not modified and partial
+    final files are removed if publication fails.
+    """
     from geocanoe.analysis.exports import export_output_tables, list_existing_output_tables
     from geocanoe.analysis.subset_database import export_subset_database
 
@@ -143,9 +184,16 @@ def export_selection(database: Path, request: dict) -> Path:
 
 
 class MapClients:
-    """Track browser tabs with a refresh grace period and crash expiry."""
+    """Track live map tabs so the local selection server can stop after use.
+
+    Heartbeats and explicit close events share a lock. ``expiry`` removes
+    crashed/missing clients; ``grace`` permits refreshes or tab replacement
+    before shutdown. Times are monotonic seconds supplied by the caller, not
+    wall-clock dates. A server with no client ever seen does not auto-stop.
+    """
 
     def __init__(self, grace: float = 15, expiry: float = 180):
+        """Initialize empty client state with grace/expiry intervals in seconds."""
         self.grace, self.expiry = grace, expiry
         self.clients: dict[str, float] = {}
         self.empty_since: float | None = None
@@ -153,6 +201,7 @@ class MapClients:
         self.lock = Lock()
 
     def update(self, client: str, action: str, now: float) -> None:
+        """Record a client heartbeat or explicit close at monotonic time ``now``."""
         with self.lock:
             self.seen = True
             if action == "close":
@@ -164,6 +213,7 @@ class MapClients:
                 self.empty_since = None
 
     def should_stop(self, now: float) -> bool:
+        """Expire stale tabs and return whether the empty-client grace period has elapsed."""
         with self.lock:
             self.clients = {key: seen for key, seen in self.clients.items() if now-seen < self.expiry}
             if self.clients or not self.seen:
@@ -193,7 +243,17 @@ window.addEventListener('pageshow',()=>notify('heartbeat'));
 
 
 def serve_map(database: Path, map_path: Path, *, open_browser: bool = True, keep_alive: bool = False) -> None:
-    """Serve one map and a token-protected selection API on loopback only."""
+    """Serve a solved-run map and selection/export endpoints on localhost.
+
+    ``database`` binds saved selections and ``map_path`` supplies the generated
+    Folium HTML. Bind an available port on ``127.0.0.1`` and optionally open the
+    default browser. Requests use a per-session token and exports are serialized.
+    Selection JSON and requested exports are written beside the solved run.
+
+    This blocks until interrupted or, unless ``keep_alive`` is true, all known
+    map clients have closed/expired beyond the grace period. It is a local
+    inspection service, not a hosted server, and does not rerun the model.
+    """
     database = database.resolve(strict=True)
     html = map_path.read_text(encoding="utf-8")
     token = secrets.token_urlsafe(32)
@@ -302,6 +362,7 @@ def serve_map(database: Path, map_path: Path, *, open_browser: bool = True, keep
 
 
 def main() -> None:
+    """Dispatch selection import, read-only SQL diagnostics or local map serving from CLI options."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--map", type=Path)

@@ -379,7 +379,12 @@ class HydrographyConfig:
 
 @dataclass(frozen=True)
 class PipelineImpedanceConfig:
-    """Selection of a versioned spatial-penalty profile for pipelines."""
+    """Select Silver spatial-penalty evidence and its assumption profile.
+
+    These settings govern construction of edge multipliers from registered
+    geographic evidence. Gold separately chooses which pipeline cost tables
+    consume the multipliers; the physical graph distances remain unchanged.
+    """
 
     enabled: bool
     penalty_registry: str
@@ -410,7 +415,14 @@ class GasolineDemandConfig:
 
 @dataclass(frozen=True)
 class ExistingNGROWConfig:
-    """Source selection for shared-boundary existing pipeline ROW evidence."""
+    """Silver source filters for existing natural-gas corridor evidence.
+
+    ``snapshot_id`` identifies the pinned GEM source package. Status and route
+    accuracy tuples select eligible source parts; ``minimum_line_length_m``
+    excludes point-only or negligible cell intersections, in projected metres.
+    ``enabled`` controls evidence construction, not the Gold cost policy.
+    Existing profiles default to disabled and must opt in explicitly.
+    """
 
     enabled: bool = False
     snapshot_id: str = "2026-10-1fce928e32c1"
@@ -420,6 +432,14 @@ class ExistingNGROWConfig:
 
 
 def load_existing_ng_row(raw: dict) -> ExistingNGROWConfig:
+    """Validate a build profile's optional ``existing_ng_row`` table.
+
+    Return ``ExistingNGROWConfig`` with defaults for omitted settings. The
+    current adapter accepts only the packaged snapshot, recognized status and
+    accuracy choices, and a finite positive line-length threshold in metres.
+    Invalid values raise ``ValueError``; this does not read the source files
+    or establish that compatible Silver evidence already exists.
+    """
     defaults = ExistingNGROWConfig()
     table = {"enabled": defaults.enabled, "snapshot_id": defaults.snapshot_id,
              "statuses": list(defaults.statuses), "route_accuracy": list(defaults.route_accuracy),

@@ -9,6 +9,10 @@ every later stage depends on: Statistics Canada basemap and dissemination-area
 boundaries, Census population data, Aboriginal Lands boundaries, National Road
 Network GeoPackages, National Hydro Network hydrography, large-facility
 emissions data, and an acquired CanCO2 unified-storage release.
+Other registered stages acquire renewable siting/weather, ATB and economic
+evidence, import conventional fuel-price captures, and verify the manually
+supplied GEM pipeline package. ``STAGE_MODULE_NAMES`` and
+``BRONZE_STAGE_ORDER`` are the authoritative dispatch inventory.
 The gasoline-demand stage acquires provincial and territorial motor-fuel sales
 and population-centre boundaries while reusing dissemination-area population
 from the independent residential stage.

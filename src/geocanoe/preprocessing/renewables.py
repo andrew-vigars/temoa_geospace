@@ -67,7 +67,13 @@ except ImportError:
 
 
 def renewable_run_directory(parent, source_hash):
-    """Reuse an input identity; date new run directories in sortable UTC."""
+    """Choose a reusable renewable bundle path for an exact source identity.
+
+    Prefer an existing legacy hash-only directory, then a matching dated
+    directory. Otherwise return a new ``UTC-timestamp_source-hash`` path under
+    ``parent``. This chooses a path only; it does not create a directory or
+    certify that an existing bundle is complete or valid.
+    """
     parent = Path(parent)
     legacy = parent / source_hash
     if legacy.is_dir():
@@ -80,7 +86,13 @@ def renewable_run_directory(parent, source_hash):
 
 
 def write_build_history(parent):
-    """Expose manifest completion times without moving historical products."""
+    """Replace a build/grid history CSV from its completed-run manifests.
+
+    Scan ``parent/*/manifest.json``, retain completion time, run directory and
+    source hash (falling back to legacy run identity), and sort by completion
+    time. Existing run products are neither moved nor recomputed. Malformed
+    manifests propagate read/parse errors rather than being silently omitted.
+    """
     parent = Path(parent)
     rows = []
     for path in parent.glob("*/manifest.json"):
@@ -104,6 +116,11 @@ def write_build_history(parent):
 
 
 def validate_resolutions(resolutions):
+    """Require a nonempty set of finite projected renewable resolutions of at least 25 km.
+
+    Raise ``ValueError`` for smaller/invalid values because the current adapter
+    does not implement validated subgrid disaggregation. Return nothing.
+    """
     if not resolutions or any(not np.isfinite(r) or r < 25 for r in resolutions):
         raise ValueError(
             "Renewable Silver requires projected basemaps >=25 km; no validated subgrid disaggregation is available."
@@ -111,7 +128,15 @@ def validate_resolutions(resolutions):
 
 
 def production_regions(basemap, boundary, provinces):
-    """Keep every basemap ID; clip production to land, including empty water cells."""
+    """Create land-clipped renewable production polygons without losing model IDs.
+
+    ``basemap`` identifies the Silver region layer; ``boundary`` and
+    ``provinces`` define the selected study land. Return EPSG:3347 regions,
+    reusing compatible dissolved Silver boundaries where possible. Retain
+    water-only road-rescued cells with empty production geometry so downstream
+    zero-capacity rows still cover the complete Gold node set. Duplicate IDs
+    and missing/unsupported grid resolution raise ``ValueError``.
+    """
     started = perf_counter()
     print("Production polygons: loading model grid...", flush=True)
     cells = gpd.read_file(basemap, layer="regions").to_crs(3347)
@@ -378,7 +403,17 @@ def select_costs(settings, root):
 
 
 def monthly_weather(items, bronze, cache, bounds, year, engine="netcdf4"):
-    """Cache prepared regional weather independently of output resolution/technology."""
+    """Prepare or reuse one complete UTC month of spatially subset ERA5 weather.
+
+    ``items`` are request-plan records for that month, ``bronze`` contains their
+    raw payloads and ``cache`` holds reusable prepared weather. ``bounds`` is
+    the target geographic extent, ``year`` the weather year and ``engine`` the
+    NetCDF backend. Return ``(weather_dataset, cache_path)``; the caller must
+    close the dataset. Cache identity binds raw bytes, extent and preparation
+    code. Write weather and a checksum sidecar only when preparation is needed.
+    Missing optional dependencies raise ``ImportError``; incomplete or
+    inconsistent hourly coverage raises ``ValueError``.
+    """
     if physical is None or xr is None:
         raise ImportError('Install GeoCANOE renewable dependencies to prepare weather.')
     raw = {
@@ -463,7 +498,35 @@ def monthly_weather(items, bronze, cache, bounds, year, engine="netcdf4"):
 
 
 def gold_tables(annual, crosswalk, costs, settings, output):
-    """Annual Temoa v4 CSV inputs; currency reconciliation is explicit downstream."""
+    """Export annual renewable parameters in the TEMOA v4 table contract.
+
+    Parameters
+    ----------
+    annual : pandas.DataFrame
+        Region-indexed annual capacity-factor observations from the converted
+        hourly profiles. Capacity factors are dimensionless fractions.
+    crosswalk : pandas.DataFrame
+        Selected model technologies, physical profile mappings and lifetimes.
+    costs : pandas.DataFrame
+        Selected ATB OCC, GCC and fixed-O&M rows in their declared per-MW basis.
+    settings : dict
+        Export period/vintage, currency source, capacity bounds and wind mode.
+    output : Path
+        Destination for table CSVs and the checksum-bearing Gold contract.
+
+    Returns
+    -------
+    dict
+        Table names mapped to lists of row dictionaries, also written to CSV.
+
+    Notes
+    -----
+    Currency conversion is explicit: reviewed settings produce CAD2020 costs;
+    without a currency basis the declared source basis remains USD2023.
+    Resource-assigned wind uses eligible-capacity-weighted design costs, while
+    selectable designs share regional wind capacity limits. This writes input
+    evidence; it neither merges an existing Gold database nor solves it.
+    """
     output.mkdir(parents=True, exist_ok=True)
     currency: dict[str, Any] = {"target_currency": "USD2023", "multiplier": 1.0}
     if "currency_basis" in settings:
@@ -705,7 +768,14 @@ def gold_tables(annual, crosswalk, costs, settings, output):
 
 
 def resource_summary(annual, crosswalk, tables, settings, output):
-    """Successor to legacy site ranking; diagnostic LCOE is not an extra Gold cost."""
+    """Write a regional renewable ranking using diagnostic levelized costs.
+
+    Use annual capacity factors, technology lifetimes and exported investment/
+    fixed-cost rows. ``settings`` supplies a nonnegative diagnostic discount
+    rate. Return the summary DataFrame and write its CSV under ``output``.
+    This LCOE is an explanatory ranking metric, not an additional cost charged
+    to Gold or a replacement for TEMOA's objective accounting.
+    """
     rate = settings.get("lcoe_discount_rate", 0.03)
     if not np.isfinite(rate) or rate < 0:
         raise ValueError(
@@ -753,7 +823,14 @@ def resource_summary(annual, crosswalk, tables, settings, output):
 
 
 def validate_temoa_tables(tables, schema_path):
-    """Validate the exact exported rows against a fresh Temoa v4 schema."""
+    """Insert exported renewable rows into an in-memory TEMOA v4 schema.
+
+    ``tables`` is the row dictionary returned by ``gold_tables`` and
+    ``schema_path`` is the SQL schema to validate against. Return validation
+    metadata after schema/row checks; invalid rows propagate database or
+    validation errors. The supplied schema file and on-disk model databases
+    are never modified, and no solver is invoked.
+    """
     with sqlite3.connect(":memory:") as db:
         db.executescript(Path(schema_path).read_text())
         periods = sorted(
@@ -812,6 +889,13 @@ def validate_temoa_tables(tables, schema_path):
 
 
 def preview(regions, annual, output, year, land_enabled=False):
+    """Write regional renewable preview figures from annual capacity factors.
+
+    ``regions`` supplies mapped polygons, ``annual`` supplies observations and
+    ``output`` identifies the run directory. Captions identify the weather
+    ``year`` and whether ``land_enabled`` weights were used. These images are
+    diagnostic artifacts and do not change exported technology parameters.
+    """
     joined = regions.join(annual)
     joined.to_file(
         output / "annual_capacity_factors.gpkg",
@@ -860,6 +944,13 @@ def preview(regions, annual, output, year, land_enabled=False):
 
 
 def renewable_export_settings(settings, output):
+    """Copy export settings and attach the current run's capacity-bound path.
+
+    ``output`` identifies the renewable bundle. Resource-assigned wind also
+    verifies the compatible wind-resource record before export. This resolves
+    which evidence Gold parameters use; it does not recalculate land weights
+    or modify the caller's settings dictionary.
+    """
     from geocanoe.preprocessing import renewables_land as land
 
     exported = land.export_settings(settings, output)
@@ -888,7 +979,19 @@ def validate_wind_resource_identity(record, settings):
 
 
 def refresh_parameter_exports(output, settings_path=None):
-    """Re-export Gold parameters without rerunning unchanged weather/CF conversion."""
+    """Rebuild parameter tables from a verified existing renewable weather run.
+
+    ``output`` must contain twelve monthly profiles and their manifest;
+    optional ``settings_path`` selects current ATB/economic/export settings.
+    Reject changed land, physical-resource, weather-year or profile checksums
+    with ``ValueError`` instead of silently reusing incompatible profiles.
+    Missing optional weather packages raise ``ImportError``.
+
+    Return the run directory after rewriting Gold input tables, selected cost/
+    crosswalk evidence, schema checks, resource summary and parameter-export
+    provenance. Weather conversion is not repeated; original source identity
+    remains distinct from the new parameter-export identity.
+    """
     if physical is None or xr is None:
         raise ImportError('Install GeoCANOE renewable dependencies to refresh exports.')
     root = find_project_root()
@@ -962,7 +1065,12 @@ def refresh_parameter_exports(output, settings_path=None):
 
 
 def selected_provinces(config, settings):
-    """Use the basemap study area as the master scope, including for old configs."""
+    """Return the build profile's study-area provinces as renewable coverage.
+
+    A conflicting legacy ``province_subset`` setting is reported and ignored.
+    Keeping one spatial scope ensures renewable parameter rows cover the same
+    model nodes selected for other Silver and Gold products.
+    """
     provinces = list(config.study_area.provinces)
     legacy = settings.get("province_subset")
     if legacy and set(legacy) != set(provinces):
@@ -977,6 +1085,47 @@ def selected_provinces(config, settings):
 def run_renewables_build(
     config, *, settings_path=None, force=False, land_preview_only=False
 ):
+    """Build reusable wind/solar evidence and annual TEMOA inputs for selected grids.
+
+    Parameters
+    ----------
+    config : GeospatialBuildConfig
+        Study area, projected resolutions, build identity and renewable settings
+        path. Basemaps, Bronze ERA5 and compatible ATB evidence must exist.
+    settings_path : Path or str, optional
+        Override the renewable settings TOML selected by the build profile.
+    force : bool
+        Run even if the profile disables renewables; this does not discard
+        cache identities or bypass compatibility checks.
+    land_preview_only : bool
+        Build land-eligibility evidence/previews without the complete annual
+        resource and parameter bundle.
+
+    Returns
+    -------
+    list of Path
+        Completed run directories, or land-exclusion directories for preview
+        mode. Return an empty list when disabled and not forced.
+
+    Notes
+    -----
+    For each compatible projected grid (at least 25 km), resolve land and
+    resource identities, reuse verified weather/profile caches, convert hourly
+    wind/PV and export annual capacity factors, MW capacity limits and reviewed
+    cost tables. Writes manifests, optional previews, completion history and a
+    selected-run pointer under the configured renewable output root.
+    New identities get UTC-dated directories; identical identities reuse their
+    existing paths. One configured weather year supplies annual solve inputs;
+    hourly profiles remain evidence rather than hourly solve constraints here.
+
+    Raises
+    ------
+    RuntimeError
+        Renewable processing is requested without its optional dependencies.
+    ValueError
+        Source identities, spatial/temporal coverage, settings or exports are
+        incompatible. Missing required files propagate file-read errors.
+    """
     if not force and not getattr(config, "renewables_enabled", False):
         print(
             "Renewables: disabled in build profile; set [renewables].enabled=true.",

@@ -21,11 +21,22 @@ from geocanoe.paths import find_project_root
 
 
 def default_config_path(root: Path | None = None) -> Path:
+    """Locate the controlled H2 assumptions TOML under a supplied or discovered root.
+
+    Return a ``Path`` only; the file is not opened or checked for existence.
+    """
     return (root or find_project_root()) / "data_files/models/cost_models/transport/h2_pipeline.toml"
 
 
 def load_config(path: Path | None = None) -> dict:
-    """Read and validate engineering assumptions and named ROW cost variants."""
+    """Read and validate the controlled engineering assumptions and cost variants.
+
+    ``path`` defaults to ``default_config_path()``. Return the parsed TOML
+    dictionary after checking its schema, physical/economic ranges and
+    supported calculation conventions. Invalid assumptions raise
+    ``ValueError``; missing or malformed files propagate their read/parse
+    errors. This does not read Excel, calculate curves or prepare fixed CSVs.
+    """
     path = path or default_config_path()
     config = tomllib.loads(path.read_text(encoding="utf-8"))
     if config.get("schema_version") != 1:
@@ -388,7 +399,15 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
 
 
 def normalized_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
-    """Adapt calculated observations to the established Silver/C2 CSV contract."""
+    """Calculate H2 observations in the capacity-cost contract consumed by C2.
+
+    ``config`` is a validated engineering dictionary; ``variant`` selects one
+    named assumption set and defaults to ``config['default_variant']``.
+    Return one row per configured pipe size with capacities in tonnes H2/year,
+    component-derived CAD2020 costs and the established C1 metadata columns.
+    This computes observations in memory, not an EOS fit, and writes no files.
+    Workbook reproduction preserves its documented OPEX integration convention.
+    """
     from geocanoe.costs.pipelines.h2.capacity_costs import add_cost_model_metadata
 
     variant = variant or config["default_variant"]
@@ -404,11 +423,24 @@ def normalized_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
 
 
 def controlled_model_dir(config_path: Path) -> Path:
+    """Derive the prepared-table directory from the assumptions file's exact bytes.
+
+    Return ``prepared/<first-16-SHA256-characters>`` beside ``config_path``.
+    Reading a missing TOML fails; the destination is not created here.
+    """
     return config_path.parent / "prepared" / hashlib.sha256(config_path.read_bytes()).hexdigest()[:16]
 
 
 def prepare_controlled_tables(config_path: Path) -> Path:
-    """Explicit model preparation, before Silver; never scrape economic inputs."""
+    """Explicitly materialize the controlled engineering observations before Silver.
+
+    ``config_path`` selects the assumptions TOML. Calculate component-audit and
+    normalized capacity-cost CSVs for every named variant and return their
+    checksum-addressed directory. Write deterministic UTF-8/LF CSV bytes plus
+    a manifest binding them to the complete TOML hash. Reuse identical files;
+    conflicting bytes in the same identity directory raise ``ValueError``.
+    No network source is scraped and no Excel workbook is required.
+    """
     config = load_config(config_path)
     root = controlled_model_dir(config_path)
     root.mkdir(parents=True, exist_ok=True)
@@ -432,7 +464,15 @@ def prepare_controlled_tables(config_path: Path) -> Path:
 
 
 def load_controlled_tables(config_path: Path) -> tuple[dict, dict[str, pd.DataFrame]]:
-    """Read fixed model CSVs with checksums; Silver does not evaluate the model."""
+    """Read prepared model observations and reject stale or modified inputs.
+
+    Return ``(config, tables)`` for ``config_path``. The table dictionary uses
+    CSV basenames such as ``greenfield_components.csv``. The directory must
+    already have been created by ``prepare_controlled_tables``; an absent
+    manifest raises ``FileNotFoundError`` and mismatched hashes raise
+    ``ValueError``. Silver uses this reader instead of evaluating engineering
+    equations or silently regenerating maintained model inputs.
+    """
     config = load_config(config_path)
     root = controlled_model_dir(config_path)
     if not (root / "manifest.json").is_file():
@@ -454,7 +494,18 @@ def load_controlled_tables(config_path: Path) -> tuple[dict, dict[str, pd.DataFr
 def build_cost_tables(
     output_path: Path, config_path: Path | None = None
 ) -> pd.DataFrame:
-    """Generate the C1 input for C2 plus separate, auditable variant datasets."""
+    """Incorporate verified fixed engineering tables into Silver stage C1.
+
+    ``output_path`` is the canonical capacity-cost CSV consumed by the C2
+    fitting stage; ``config_path`` optionally selects alternate assumptions.
+    Return the default variant's DataFrame. Write it at ``output_path``, write
+    separate observation/component tables under ``variants/<variant>/``, and
+    write ``h2_engineering_manifest.json`` beside the canonical output.
+
+    The fixed prepared tables and their checksums must already exist. This
+    exports CAD2020 observations but neither reads Excel nor performs EOS
+    fitting; C2 fits each exported variant independently.
+    """
     from geocanoe.costs.pipelines.h2.capacity_costs import export_cost_table
 
     config_path = config_path or default_config_path()
@@ -626,6 +677,13 @@ def verify_workbook(
 
 
 def main() -> None:
+    """Prepare controlled H2 inputs or export an independent engineering review.
+
+    Parse CLI options for assumptions, variants, output location, optional
+    cached-workbook comparisons and optional EOS fitting. Verification failures
+    raise an error after writing their comparison report. The reference
+    workbook is read-only and is not needed for ordinary prepared-table use.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=default_config_path())
     parser.add_argument("--variant")

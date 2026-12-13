@@ -18,11 +18,12 @@ interface and orchestration: build-profile loading, stage registration,
 execution-target construction, dependency validation, external-input
 validation, stage execution, workflow state, timing, and final verification.
 
-During the staged ``scripts/`` to ``src/geocanoe/`` refactor, some stage
-implementations remain under ``scripts/``. Those modules are temporarily
-resolved from the repository scripts directory so the existing workflow can
-remain operational while implementations are migrated incrementally into the
-package.
+Stage implementations are selected through ``STAGE_MODULE_NAMES`` and remain
+package-native domain modules. For example, H2 cost stage C1 verifies and exports
+explicitly prepared engineering tables, while C2 fits their capacity-cost curves.
+Existing-gas stages build source catalogs and shared-boundary ROW evidence; the
+Gold scenario later decides how that evidence affects CAPEX. Orchestration does
+not itself supply the domain equations or choose the Gold cost policy.
 
 Inputs
 ------

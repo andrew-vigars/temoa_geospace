@@ -7,7 +7,14 @@ import re
 
 
 def validate_model_structure(document, defaults, *, allow_scenario=False):
-    """Reject unrelated TOMLs before they can contaminate a scenario template."""
+    """Reject documents that do not follow the Gold model's table structure.
+
+    ``document`` is a parsed model or overlay; ``defaults`` supplies the allowed
+    nested sections and keys. ``allow_scenario`` also permits identity fields.
+    Unknown keys and non-table sections raise ``ValueError`` before a loaded
+    economic or solver TOML can contaminate the form. This checks structure,
+    not all model value ranges, and does not mutate either input.
+    """
     if not isinstance(document, dict) or not document:
         raise ValueError('Choose registry/model.toml, a scenario overlay, or an experiment recipe.')
     allowed = set(defaults) | ({'scenario'} if allow_scenario else set())
@@ -34,6 +41,12 @@ def validate_model_structure(document, defaults, *, allow_scenario=False):
 
 
 def numbers(text, label, *, empty=False):
+    """Parse a comma-separated UI field into unique finite floating-point values.
+
+    ``label`` is included in errors. Empty input is allowed only with
+    ``empty=True``; duplicates, non-numbers and nonfinite values raise
+    ``ValueError``. Preserve input ordering and perform no unit conversion.
+    """
     try:
         result = [float(item.strip()) for item in text.split(',') if item.strip()]
     except ValueError as error:
@@ -48,6 +61,11 @@ def numbers(text, label, *, empty=False):
 
 
 def integer(text, label, minimum=1):
+    """Parse a whole-number UI field and enforce its inclusive minimum.
+
+    Return an integer or raise ``ValueError`` containing the supplied field
+    label. Unlike numeric matrix fields, this accepts one value, not a list.
+    """
     try:
         value = int(text)
     except ValueError as error:
@@ -58,7 +76,35 @@ def integer(text, label, minimum=1):
 
 
 def recipe_from_form(values, template):
-    """Mirror model.toml; comma-separated numeric fields become sensitivity axes."""
+    """Translate human-facing model controls into an isolated experiment recipe.
+
+    Parameters
+    ----------
+    values : dict
+        Current form values. Shares, storage fractions and discount/loan rates
+        are entered as percentages; prices are CAD2020/t CO2e, cumulative
+        storage is tonnes CO2e, and projected grid resolution is kilometres.
+        Numeric alternatives use commas; categorical alternatives use `` + ``.
+    template : dict
+        Seed recipe containing ``matrix``, ``model`` and ``batch`` tables.
+
+    Returns
+    -------
+    dict
+        A deep copy with effective base model values, sensitivity ``axes`` and
+        batch flags. Percentages become fractions. Inactive policy fields are
+        zeroed; a single-scenario form must specify exactly one value per axis.
+
+    Raises
+    ------
+    ValueError
+        Identity, input ranges, time ordering or ROW choices are invalid.
+
+    Notes
+    -----
+    This writes no files and launches no builds. Scenario expansion and
+    definitive model validation happen downstream when cases are planned.
+    """
     result = deepcopy(template)
     model = result['model']
     name = values['name'].strip()

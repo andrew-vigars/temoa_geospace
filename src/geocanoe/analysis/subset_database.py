@@ -10,6 +10,7 @@ from geocanoe.analysis.selections import region_matches, validate_selection
 
 
 def quote(name: str) -> str:
+    """Quote one SQLite identifier, escaping embedded double quotes; not a value formatter."""
     return '"' + name.replace('"', '""') + '"'
 
 

@@ -14,7 +14,21 @@ from geocanoe.execution.temoa_runset import (
 
 
 class TemoaPanel(ttk.Frame):
+    """Configure solver settings and select runs from prepared Gold experiments.
+
+    The panel owns shared TEMOA form values, enabled case IDs and the saved
+    ``runset`` path. Editing settings or case selection invalidates that path
+    but does not change Gold databases. Runset generation writes a new revision;
+    launching the batch is delegated to the enclosing workflow controller.
+    """
     def __init__(self, parent, root, on_change, on_run, get_batch_settings):
+        """Build shared solver controls and prepared-case selection inside a Tk parent.
+
+        ``root`` is the repository Path; ``on_change`` reports invalidation,
+        ``on_run`` launches a saved batch and ``get_batch_settings`` supplies batch
+        flags. Solver defaults come from the active TEMOA installation. No solve
+        or runset generation occurs during construction.
+        """
         super().__init__(parent, padding=12)
         self.root, self.on_change = root, on_change
         self.get_batch_settings = get_batch_settings
@@ -143,6 +157,7 @@ class TemoaPanel(ttk.Frame):
 
     @staticmethod
     def choices(path):
+        """Return known dropdown values for a TEMOA setting, or none for free entry."""
         if path == 'scenario_mode':
             from temoa.core.modes import TemoaMode
             return [mode.name.lower() for mode in TemoaMode]
@@ -151,6 +166,7 @@ class TemoaPanel(ttk.Frame):
                 'reserve_margin': ['static', 'dynamic']}.get(path)
 
     def solver_changed(self, *_):
+        """Clear solver options when changing backends to avoid reusing incompatible flags."""
         name = self.fields['solver.name'][0].get()
         if name != self.previous_solver:
             self.previous_solver = name
@@ -159,6 +175,7 @@ class TemoaPanel(ttk.Frame):
             options.set('{}')
 
     def field_enabled(self, path):
+        """Determine whether a dotted setting applies to the active mode and solver."""
         mode = str(self.fields['scenario_mode'][0].get()).lower()
         mode_sections = {'MGA': 'mga', 'myopic': 'myopic', 'morris': 'method_of_morris',
                          'SVMGA': 'svmga', 'monte_carlo': 'monte_carlo'}
@@ -174,6 +191,7 @@ class TemoaPanel(ttk.Frame):
         return True
 
     def refresh_dependencies(self):
+        """Apply mode-specific enabled states to shared settings and their groups."""
         for path, (widget, state) in self.field_widgets.items():
             active = not self.busy and self.field_enabled(path)
             widget.configure({'state': state if active else 'disabled'})
@@ -183,6 +201,13 @@ class TemoaPanel(ttk.Frame):
             group.state(['!disabled'] if active else ['disabled'])
 
     def settings(self):
+        """Return validated shared settings reconstructed from active form controls.
+
+        Parse literal entries as TOML, preserve boolean/string values and rebuild
+        nested tables from dotted field paths. Inactive settings are omitted except
+        dependent plotting/dual switches that must be explicitly false. Conversion
+        and TEMOA configuration errors raise ``ValueError``; no file is saved.
+        """
         settings: dict[str, Any] = {}
         for path, (variable, kind) in self.fields.items():
             if not self.field_enabled(path):
@@ -204,6 +229,7 @@ class TemoaPanel(ttk.Frame):
         return validate_run_settings(settings)
 
     def load_config(self):
+        """Load shared settings from a chosen solver TOML, ignoring its database mapping."""
         path = filedialog.askopenfilename(title='Load shared TEMOA settings', initialdir=self.root / 'config/temoav4', filetypes=[('TEMOA config', '*.toml')])
         if not path:
             return
@@ -226,6 +252,7 @@ class TemoaPanel(ttk.Frame):
             messagebox.showerror('Cannot load TEMOA settings', str(error))
 
     def choose_bundle(self):
+        """Prompt for a prepared experiment and display incompatible-bundle errors."""
         path = filedialog.askdirectory(title='Open prepared Gold experiment', initialdir=self.root / 'config/temoav4/experiments')
         if path:
             try:
@@ -234,6 +261,12 @@ class TemoaPanel(ttk.Frame):
                 messagebox.showerror('Cannot open experiment', str(error))
 
     def load_bundle(self, bundle):
+        """Load validated prepared case IDs from an experiment inside the repository.
+
+        ``bundle`` must have successful Gold preparation records. Select every
+        case initially, clear any previous runset and update the mapping table.
+        This does not solve or modify the experiment's Gold databases.
+        """
         bundle = bundle.resolve()
         bundle.relative_to(self.root.resolve())
         cases = prepared_inventory(bundle)
@@ -245,6 +278,7 @@ class TemoaPanel(ttk.Frame):
         self.dirty()
 
     def refresh_mapping(self):
+        """Redraw case-to-database/config mappings while preserving selected table rows."""
         selected = self.table.selection()
         self.table.delete(*self.table.get_children())
         for case in self.cases:
@@ -256,6 +290,7 @@ class TemoaPanel(ttk.Frame):
                 self.table.selection_add(row)
 
     def select(self, enabled, all_rows=False):
+        """Set enabled flags for selected or all cases, unless a worker has locked the panel."""
         if self.busy:
             return
         for row in self.table.get_children() if all_rows else self.table.selection():
@@ -263,12 +298,19 @@ class TemoaPanel(ttk.Frame):
         self.dirty()
 
     def toggle(self, event):
+        """Toggle the case under a table double-click and invalidate the saved runset."""
         row = self.table.identify_row(event.y)
         if row and not self.busy:
             self.enabled[row] = not self.enabled[row]
             self.dirty()
 
     def dirty(self, *_):
+        """Discard the saved runset reference after edits and notify the outer controller.
+
+        Earlier runset files remain on disk for provenance. Only the reference to
+        the current unsaved selection is cleared, preventing an accidental run
+        with stale solver settings or enabled-case choices.
+        """
         self.runset = None
         if hasattr(self, 'table'):
             if self.bundle:
@@ -278,6 +320,12 @@ class TemoaPanel(ttk.Frame):
         self.on_change()
 
     def generate(self):
+        """Validate controls and save a new immutable runset revision without solving.
+
+        Delegate mapping/hash checks and file writes to ``create_runset``, retain
+        the resulting directory and refresh the table. Errors are shown to the
+        user; an earlier revision is never overwritten by this action.
+        """
         try:
             self.runset = create_runset(self.root, self.bundle, self.name.get(), self.settings(), self.enabled, self.get_batch_settings())
             self.refresh_mapping()
@@ -288,9 +336,11 @@ class TemoaPanel(ttk.Frame):
             messagebox.showerror('Cannot generate TEMOA configs', str(error))
 
     def can_run(self):
+        """Return whether a saved runset has enabled cases and the panel is idle."""
         return self.runset is not None and any(self.enabled.values()) and not self.busy
 
     def set_busy(self, busy):
+        """Synchronize solver controls, mapping actions and Run availability with worker state."""
         self.busy = busy
         for widget, state in self.controls:
             widget.configure({'state': 'disabled' if busy else state})

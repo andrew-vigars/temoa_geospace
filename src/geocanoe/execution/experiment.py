@@ -16,23 +16,52 @@ from geocanoe.config import load_geospatial_build_config, load_model_config
 
 
 def digest(path):
+    """Hash a local file's exact bytes for experiment snapshots and provenance."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def write_json(path, value):
+    """Write an indented UTF-8 JSON record, replacing the target if it exists.
+
+    The parent directory must exist. Values unsupported by JSON are rendered
+    as strings, allowing paths in plan and preparation provenance records.
+    """
     path.write_text(json.dumps(value, indent=2, default=str) + '\n', encoding='utf-8')
 
 
 def git_value(root, *args):
+    """Return stripped stdout for a Git query in ``root``, or ``None`` on failure."""
     result = subprocess.run(['git', *args], cwd=root, capture_output=True, text=True)
     return result.stdout.strip() if result.returncode == 0 else None
 
 
 def create_plan(root, recipe, destination, cases):
-    """Validate and freeze a new bundle; never overwrite an earlier experiment.
+    """Freeze a reviewable experiment bundle without building or solving models.
 
-    Planning writes only inside destination. It neither builds Gold nor solves.
-    The existing matrix preparer consumes recipe.toml for optional preparation.
+    Parameters
+    ----------
+    root : Path
+        Repository root used to resolve and record input identities.
+    recipe : Path
+        Existing TOML recipe describing the Silver profile, model and axes.
+    destination : Path
+        New experiment directory inside ``root``. Existing paths are rejected.
+    cases : list of dict
+        Expanded scenario records, each containing its scenario document and
+        output stem. Each document is validated against the model defaults.
+
+    Returns
+    -------
+    dict
+        The plan, including resolved cases, input hashes, package versions,
+        Git state and rewritten destinations for isolated preparation.
+
+    Notes
+    -----
+    Writes scenario TOMLs, a preparation recipe, controlled input/source
+    snapshots, ``plan.json`` and a human-readable report. Silver data are not
+    copied or verified and no TEMOA solves are launched. Failures after directory
+    creation retain ``failure.json`` for inspection instead of deleting evidence.
     """
     root, recipe, destination = root.resolve(), recipe.resolve(), destination.resolve()
     relative = destination.relative_to(root).as_posix()
@@ -120,7 +149,13 @@ def create_plan(root, recipe, destination, cases):
 
 
 def verify_inputs(root, plan):
-    """Reject preparation if controlled inputs changed after planning."""
+    """Reject preparation when any snapshotted controlled input has changed.
+
+    ``root`` resolves the relative file records in ``plan['inputs']``. Missing
+    files or different SHA-256 hashes raise ``ValueError``. This checks the
+    current checkout against the plan; it does not restore snapshots or verify
+    generated Silver datasets. Successful validation returns ``None``.
+    """
     for record in plan['inputs']:
         path = root / record['path']
         if not path.is_file() or digest(path) != record['sha256']:
@@ -128,6 +163,13 @@ def verify_inputs(root, plan):
 
 
 def write_report(destination, plan, preparation=None):
+    """Replace an experiment's README with its plan and preparation summary.
+
+    ``destination`` must exist. ``plan`` supplies cases, axes, provenance and
+    policy boundaries; optional ``preparation`` supplies status and failure
+    details. The report explains how to prepare and run the bundle but does
+    not itself execute those commands or modify model inputs.
+    """
     settings = plan['settings']
     common = settings.get('common', {})
     time = settings.get('model', {}).get('time', {})

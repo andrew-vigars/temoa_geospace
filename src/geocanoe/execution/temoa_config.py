@@ -52,7 +52,12 @@ def default_config_path() -> Path:
 
 
 def temoa_tutorial_config_text() -> str:
-    """Read the canonical tutorial configuration from the installed TEMOA wheel."""
+    """Read the canonical configuration template from the active TEMOA package.
+
+    Return UTF-8 TOML text, including upstream comments. An editable local
+    checkout is supported through package resources. Missing tutorial assets
+    raise ``FileNotFoundError``; GeoCANOE does not maintain a second full template.
+    """
 
     resource = files("temoa").joinpath(TUTORIAL_RESOURCE)
     if not resource.is_file():
@@ -92,7 +97,13 @@ def generate_temoa_config(
 
 
 def temoa_default_document():
-    """Return the installed template with GeoCANOE defaults, without writing files."""
+    """Return an editable installed-template document with GeoCANOE run defaults.
+
+    Enable EOS, choose Gurobi with explicit MIP-gap/node-file options, disable
+    dual/unit-check output and set placeholder database paths. Return a tomlkit
+    document without writing files or checking solver availability. The run
+    wrapper later replaces database paths with its isolated working copy.
+    """
     document = tomlkit.parse(temoa_tutorial_config_text())
     document["extensions"] = ["eos"]
     document["input_database"] = DEFAULT_DATABASE_PATH

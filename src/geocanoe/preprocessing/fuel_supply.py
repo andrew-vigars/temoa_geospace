@@ -25,7 +25,12 @@ ALIASES = {'NLLAB': 'NL', 'PEI': 'PE'}
 
 
 def select_price(frame: pd.DataFrame, year: int) -> float:
-    """Require exactly one finite positive selected gasoline observation."""
+    """Select one finite positive gasoline observation for the requested projection year.
+
+    ``frame`` contains numeric-convertible ``value``, ``period`` and the adapter
+    label ``Tech Name = T_gsl``. Return the unconverted scalar source price.
+    Missing, duplicate, nonpositive or nonfinite matches raise ``ValueError``.
+    """
     values = pd.to_numeric(frame.loc[
         frame['Tech Name'].eq('T_gsl') & frame['period'].astype(int).eq(year), 'value'
     ], errors='raise')
@@ -35,7 +40,14 @@ def select_price(frame: pd.DataFrame, year: int) -> float:
 
 
 def normalize_price(source_value, gj_per_mmbtu, heating_value, currency_multiplier):
-    """Return CAD/GJ (numerically MCAD/PJ) and CAD/tonne without a time factor."""
+    """Convert an energy price to CAD2020/GJ and CAD2020 per tonne of gasoline.
+
+    Divide ``source_value`` (USD/MMBtu) by ``gj_per_mmbtu`` and apply the shared
+    ``currency_multiplier``. Then multiply by the controlled HHV
+    ``heating_value`` in GJ/tonne. Return the two unit prices in that order.
+    All factors must be finite and positive. There is no period-duration
+    multiplier and this does not change annual demand or impose a fuel blend.
+    """
     factors = (source_value, gj_per_mmbtu, heating_value, currency_multiplier)
     if not all(math.isfinite(v) and v > 0 for v in factors):
         raise ValueError('Price conversion factors must be finite and positive')
@@ -44,6 +56,14 @@ def normalize_price(source_value, gj_per_mmbtu, heating_value, currency_multipli
 
 
 def load_settings(config_path=None, root=None):
+    """Load and validate explicit gasoline pricing assumptions and jurisdiction coverage.
+
+    Return ``(root, config_path, settings, province_codes)`` from the selected
+    or default Silver TOML. Require a period-end projection price, the declared
+    source currency/price-year/units and delivered-price boundary, unique
+    recognized jurisdictions and an explicit territorial proxy policy. Invalid
+    assumptions raise ``ValueError`` before any output files are written.
+    """
     root = Path(root) if root else find_project_root()
     path = root / (config_path or 'config/canoe_fuel/silver.toml')
     settings = tomllib.loads(path.read_text(encoding='utf-8'))
@@ -68,6 +88,15 @@ def load_settings(config_path=None, root=None):
 
 
 def prepare_inputs(config_path=None, root=None):
+    """Resolve verified Bronze observations and economic/HHV inputs for Silver pricing.
+
+    Return, in order: repository root, config path/settings, jurisdictions,
+    Bronze path/rows/manifest, properties path/data, currency basis, selected
+    series rows, endpoint source price, CAD2020/GJ and CAD2020/tonne prices.
+    Reject mismatched series identity, incomplete years, invalid prices and
+    unsupported unit/HHV assumptions. This reads and computes in memory; file
+    publication belongs to ``build`` and provenance checks to ``validate_outputs``.
+    """
     root, path, settings, provinces = load_settings(config_path, root)
     bronze_path, raw, bronze = validate_bronze(root / settings['bronze_config'], root)
     properties_path = root / settings['properties_config']
@@ -98,6 +127,18 @@ def prepare_inputs(config_path=None, root=None):
 
 
 def build(config_path=None, root=None):
+    """Write auditable conventional-gasoline price evidence from verified local inputs.
+
+    ``config_path`` and ``root`` optionally select the Silver settings/repository.
+    Return the output directory after writing raw/selected source rows, CSV and
+    Parquet price tables and a manifest with dependencies, units and assumptions.
+    Rows are jurisdiction by model period, in CAD2020 per tonne gasoline; the
+    same US EIA series proxies the selected Canadian jurisdictions.
+
+    The endpoint price applies to the representative period rather than being
+    averaged or multiplied by its duration. This does not query the network,
+    change demand, add emissions factors or mutate a Gold database.
+    """
     (root, path, settings, provinces, bronze_path, raw, bronze,
      properties_path, properties, basis, selected, source_value, per_gj, per_tonne) = prepare_inputs(config_path, root)
     output = root / settings['output_dir']
@@ -149,7 +190,14 @@ def build(config_path=None, root=None):
 
 
 def validate_outputs(config_path=None, root=None):
-    """Verify Silver bytes, current dependencies, coverage and conversion results."""
+    """Read fuel-price outputs only if bytes and current dependencies still match.
+
+    Recompute expected settings, Bronze scope, economic factors and unit prices;
+    check output hashes, CSV/Parquet agreement, jurisdiction coverage and period.
+    Return the validated jurisdiction-price DataFrame. Stale or inconsistent
+    evidence raises ``ValueError`` and should be rebuilt in Silver, not patched
+    inside Gold. Validation does not rewrite any outputs.
+    """
     (root, path, settings, provinces, bronze_path, raw, bronze,
      properties_path, properties, basis, selected, source_value, per_gj, per_tonne) = prepare_inputs(config_path, root)
     output = root / settings['output_dir']
@@ -186,11 +234,17 @@ def validate_outputs(config_path=None, root=None):
 
 
 def run_fuel_supply_build():
-    """Config-independent Silver workflow stage."""
+    """Run the registered Silver fuel-price stage using its own settings TOML.
+
+    Return the directory produced by ``build``. This stage does not take a
+    geospatial build profile because its price evidence is independent of grid
+    resolution; Gold maps jurisdictions to selected demand regions later.
+    """
     return build()
 
 
 def main():
+    """Build configured gasoline-price evidence or validate it with ``--validate-only``."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path)
     parser.add_argument('--validate-only', action='store_true')

@@ -123,6 +123,17 @@ def test_offline_rebuild_has_complete_provenance_and_no_sibling_dependency(proje
     assert (output / 'gasoline_supply_prices.csv').read_bytes() == first
 
 
+def test_period_mismatch_is_rejected_by_gold_bundle_loader(project):
+    """Verify the Gold horizon check against freshly built, isolated Silver."""
+    from geocanoe.schema import gasoline
+
+    acquire(project)
+    silver.build(root=project)
+    config = project / 'config/canoe_fuel/silver.toml'
+    with pytest.raises(ValueError, match='period does not match Gold'):
+        gasoline.load_price_bundle(config, 2030, 2050, root=project)
+
+
 @pytest.mark.parametrize('change,match', [
     (lambda p: p['response'].update(total='999'), 'truncated'),
     (lambda p: p['request'].update(command='/v2/aeo/2026/data/'), 'edition'),

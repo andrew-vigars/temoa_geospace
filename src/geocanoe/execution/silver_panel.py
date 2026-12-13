@@ -53,6 +53,11 @@ SECTION_NOTES = {
 
 
 def parse_profile(text):
+    """Parse comment-preserving TOML and require a Silver ``[profile]`` table.
+
+    Return the tomlkit document. Syntax/structure errors propagate; full build
+    setting validation is performed separately by the project-config loader.
+    """
     document = tomlkit.parse(text)
     if not isinstance(document.get('profile'), dict):
         raise ValueError('Select a Silver build profile containing [profile].')
@@ -60,12 +65,14 @@ def parse_profile(text):
 
 
 def list_text(values):
+    """Render a list as one CSV-style form value, preserving commas through quoting."""
     stream = io.StringIO()
     csv.writer(stream, lineterminator='').writerow(values)
     return stream.getvalue()
 
 
 def category_label(path, option):
+    """Return a readable category caption while preserving its stored option value."""
     if path in {('gasoline_demand', 'proxies', 'minimum_population'),
                 ('gasoline_demand', 'proxies', 'candidate_minimum_population')}:
         return {'1000': 'Small and larger (1,000+)',
@@ -75,7 +82,13 @@ def category_label(path, option):
 
 
 def field_value(path, original, value):
-    """Convert ordinary form values without requiring TOML in the UI."""
+    """Convert one UI value back to the loaded profile field's Python type.
+
+    ``path`` identifies the setting and ``original`` supplies its type.
+    Lists use CSV-style comma separation; resolution lists are numeric even
+    when initially empty. Unsupported types and invalid numeric input raise
+    ``ValueError``. This does not validate model-specific ranges or write TOML.
+    """
     if isinstance(original, bool):
         return bool(value)
     if isinstance(original, str):
@@ -99,9 +112,23 @@ class CategoryCheckbutton(ttk.Checkbutton):
 
 
 class SilverPanel(ttk.Frame):
-    """Owns Silver state; never creates Gold scenarios or TEMOA runs."""
+    """Edit and execute Silver build profiles independently of Gold scenarios.
+
+    ``document`` retains the loaded TOML and comments, ``fields`` connects each
+    setting path to its Tk variable and original type, and ``path`` identifies
+    the saved profile. Form rendering and validation are separate from saving.
+    A background ``WorkflowProcess`` performs validation/build/preparation;
+    the Tk-thread ``poll`` method consumes its queue and updates controls.
+    """
 
     def __init__(self, parent, root, config=None, activity_changed=None):
+        """Build an embedded profile editor, load its initial profile and start polling.
+
+        ``parent`` is the containing Tk widget, ``root`` the repository Path and
+        optional ``config`` the initial profile path. ``activity_changed`` notifies
+        the enclosing controller when worker state changes. Construction does not
+        begin a Silver build.
+        """
         super().__init__(parent, padding=12)
         self.root = Path(root)
         self.activity_changed = activity_changed or (lambda: None)
@@ -149,6 +176,12 @@ class SilverPanel(ttk.Frame):
         self.after(150, self.poll)
 
     def load_path(self, path):
+        """Validate a profile file and rebuild controls while retaining its TOML comments.
+
+        Read ``path``, apply supported optional defaults for form rendering and
+        replace prior form state. Parsing/configuration errors propagate to the
+        caller. No source file is rewritten merely by loading it.
+        """
         path = Path(path)
         text = path.read_text(encoding='utf-8')
         document = parse_profile(text)
@@ -184,6 +217,7 @@ class SilverPanel(ttk.Frame):
         self.status.set('Profile loaded. Save edits before validation or building.')
 
     def load(self):
+        """Prompt for a profile file and display loading/validation errors in the panel."""
         path = filedialog.askopenfilename(parent=self, title='Load Silver build profile',
                                           initialdir=self.root / 'config/build_profiles', filetypes=[('TOML', '*.toml')])
         if path:
@@ -193,6 +227,13 @@ class SilverPanel(ttk.Frame):
                 messagebox.showerror('Cannot load Silver profile', str(error), parent=self)
 
     def text(self):
+        """Serialize edited controls into a copy of the loaded TOML document.
+
+        Return text while retaining untouched comments/settings. Synchronize the
+        selected road network and connection method, and disable inactive numeric
+        storage bounds. Invalid field conversions raise ``ValueError``. The loaded
+        document and saved profile are not modified by serialization itself.
+        """
         document = deepcopy(self.document)
         for path, (variable, original) in self.fields.items():
             try:
@@ -223,11 +264,13 @@ class SilverPanel(ttk.Frame):
         return tomlkit.dumps(document)
 
     def wheel(self, event):
+        """Scroll the embedded form for a mouse-wheel event and consume that event."""
         if event.delta:
             self.canvas.yview_scroll(-int(event.delta / 120) or (-1 if event.delta > 0 else 1), 'units')
         return 'break'
 
     def add_fields(self, values, prefix=()):
+        """Recursively render supported profile fields and register their control paths."""
         if prefix == ('roads', 'classes'):
             return
         group = None
@@ -282,6 +325,12 @@ class SilverPanel(ttk.Frame):
             variable.trace_add('write', lambda *_: self.status.set('Settings changed. Save the profile before validation or building.'))
 
     def add_categories(self, group, row, path, original, options):
+        """Build category checkboxes with single- or multiple-selection semantics.
+
+        Preserve stored option values and source ordering even when captions are
+        human-readable. A single road-network selection also determines the
+        compatible road-connectivity layer when the profile is serialized.
+        """
         multiple = isinstance(original, list) and path not in {('roads', 'networks'), ('road_connectivity', 'methods')}
         selected = original if isinstance(original, list) else [str(original)]
         options = list(dict.fromkeys([*options, *selected]))
@@ -323,6 +372,7 @@ class SilverPanel(ttk.Frame):
 
     @staticmethod
     def category_choices(path):
+        """Return category options for a dotted setting path, or no options if unsupported."""
         from geocanoe.config import project_config as config
         if path in {'gasoline_demand.proxies.minimum_population',
                     'gasoline_demand.proxies.candidate_minimum_population'}:
@@ -348,6 +398,7 @@ class SilverPanel(ttk.Frame):
 
     @staticmethod
     def choices(path):
+        """Resolve supported scalar choices from the canonical project-config constants."""
         from geocanoe.config import project_config as config
         names = {'adjacency.method': 'SUPPORTED_ADJACENCY_METHODS',
                  'schema.road_connection_method': 'SUPPORTED_ROAD_CONNECTIVITY_METHODS',
@@ -357,6 +408,12 @@ class SilverPanel(ttk.Frame):
         return sorted(getattr(config, names[path])) if path in names else None
 
     def validate_text(self, text):
+        """Validate candidate TOML through the real project loader using a temporary file.
+
+        Write only under repository ``.tmp`` and remove that scratch directory on
+        exit. Parse/configuration errors propagate; successful validation returns
+        nothing and leaves the saved profile unchanged.
+        """
         parse_profile(text)
         scratch = self.root / '.tmp'
         scratch.mkdir(exist_ok=True)
@@ -366,6 +423,12 @@ class SilverPanel(ttk.Frame):
             load_geospatial_build_config(path)
 
     def save(self):
+        """Validate edited values and prompt for a destination profile.
+
+        Return true after writing UTF-8 TOML and updating ``path``/status, or false
+        if the dialog is cancelled or validation/write errors are displayed. This
+        does not execute Silver or create a Gold scenario.
+        """
         try:
             text = self.text()
             self.validate_text(text)
@@ -383,6 +446,7 @@ class SilverPanel(ttk.Frame):
             return False
 
     def refresh_renewable_scope(self):
+        """Show the renewable coverage implied by the current study-area selection."""
         enabled = self.fields.get(('renewables', 'enabled'))
         provinces = self.fields.get(('study_area', 'provinces'))
         if not enabled or not enabled[0].get() or provinces is None:
@@ -396,6 +460,7 @@ class SilverPanel(ttk.Frame):
         )
 
     def set_busy(self, busy):
+        """Apply local/external worker locks and policy-dependent field availability."""
         cancelling = self.job is not None and self.job.cancelled.is_set()
         self.cancel_button.configure(state='normal' if self.busy and not cancelling else 'disabled')
         self.refresh_renewable_scope()
@@ -416,6 +481,14 @@ class SilverPanel(ttk.Frame):
                     widget.configure(state='disabled' if busy or self.busy or inactive else normal)
 
     def start(self, validate_only, *, prepare_model=False):
+        """Launch input validation, a Silver build or explicit H2-table preparation.
+
+        ``validate_only`` selects validation instead of construction;
+        ``prepare_model=True`` substitutes the controlled H2 preparation command.
+        Require valid saved profile text, run the selected subprocess in a worker,
+        and enqueue logs/completion. Errors are shown in the UI. It returns without
+        waiting; ``poll`` completes the state transition and ``cancel`` can stop it.
+        """
         if self.busy or self.external_busy:
             return
         try:
@@ -458,6 +531,7 @@ class SilverPanel(ttk.Frame):
             messagebox.showerror('Cannot start Silver', str(error), parent=self)
 
     def cancel(self):
+        """Request process-tree cancellation for this panel's active worker."""
         if self.busy and self.job is not None:
             self.job.cancel()
             self.status.set('Cancelling Silver and its child processes…')
@@ -465,6 +539,7 @@ class SilverPanel(ttk.Frame):
             self.activity_changed()
 
     def poll(self):
+        """Consume worker logs/completion on the Tk thread and reschedule polling."""
         try:
             while True:
                 kind, value = self.messages.get_nowait()
@@ -488,6 +563,7 @@ class SilverPanel(ttk.Frame):
 
 
 def main():
+    """Open the standalone Silver profile editor and enter the Tk event loop."""
     import argparse
     from geocanoe.paths import find_project_root
     from geocanoe.execution.desktop_branding import set_taskbar_identity, set_window_icon

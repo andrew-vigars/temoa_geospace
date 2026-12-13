@@ -18,6 +18,7 @@ METHOD = "shared_boundary_intersects_v1"
 
 
 def row_root(config) -> Path:
+    """Return the build-specific Silver ROW output root without creating it."""
     return find_project_root() / "data_files/processed/existing_ng_row" / config.build_id
 
 
@@ -26,6 +27,30 @@ def _manifest(path: Path, data: dict):
 
 
 def build_pipeline_catalog(config) -> dict:
+    """Build source-project and continuous-part evidence before grid mapping.
+
+    Parameters
+    ----------
+    config : GeospatialBuildConfig
+        Study area, build identity and ``existing_ng_row`` source filters.
+        The dissolved Silver study boundary and verified GEM package must exist.
+
+    Returns
+    -------
+    dict
+        Output directory, project count and source-part count, or an empty
+        dictionary when ROW processing is disabled.
+
+    Notes
+    -----
+    Canada-tagged or study-intersecting projects remain in the catalog even
+    when geometry or quality makes them ineligible. Multipart routes are
+    exploded into original continuous parts in EPSG:3347, retaining stable
+    part identifiers before any grid clipping. The function writes project
+    and quality CSVs, route geometry, attribution and a checksum manifest under
+    ``existing_ng_row/<build_id>/catalog``. It does not infer pipe capacity,
+    usable land rights or ownership rights.
+    """
     settings = config.existing_ng_row
     if not settings.enabled:
         return {}
@@ -86,7 +111,40 @@ def build_pipeline_catalog(config) -> dict:
 
 
 def map_row_connections(regions: gpd.GeoDataFrame, graph: pd.DataFrame, parts: gpd.GeoDataFrame, minimum_length_m: float = 1.0):
-    """Keep every edge; require a shared continuous part and boundary intersection."""
+    """Identify directed graph edges supported by continuous pipeline parts.
+
+    Parameters
+    ----------
+    regions : geopandas.GeoDataFrame
+        Model cell polygons with unique ``region`` IDs and a declared CRS.
+    graph : pandas.DataFrame
+        All directed candidate edges, with unique ``edge_region`` identifiers
+        and ``region_from`` / ``region_to`` endpoints present in ``regions``.
+    parts : geopandas.GeoDataFrame
+        Eligible original route parts with unique ``part_id``, ``ProjectID``
+        and line geometry. Both geometry inputs are converted to EPSG:3347.
+    minimum_length_m : float
+        Strict minimum route length inside each endpoint cell, in metres.
+
+    Returns
+    -------
+    tuple
+        Edge table retaining every input edge and its ROW flags; qualifying
+        edge-to-project/part lineage; presence metrics for every region; and
+        the clipped part-to-cell overlay geometries.
+
+    Raises
+    ------
+    ValueError
+        IDs are duplicated or graph endpoints are absent from the basemap.
+
+    Notes
+    -----
+    Eligibility requires the same original continuous part in both cells and
+    an intersection with their shared boundary. Matching project names alone
+    is insufficient. Reverse edges reuse the same corridor decision. The
+    inputs are not mutated and this function performs no file I/O.
+    """
     if not regions.region.is_unique or not graph.edge_region.is_unique or not parts.part_id.is_unique:
         raise ValueError("ROW regions, edge IDs and part IDs must be unique")
     regions = regions.to_crs(3347)
@@ -133,6 +191,19 @@ def map_row_connections(regions: gpd.GeoDataFrame, graph: pd.DataFrame, parts: g
 
 
 def build_row_graphs(config) -> dict:
+    """Write resolution-matched ROW products for every configured Silver graph.
+
+    ``config`` supplies build identity, basemap selection and source filters.
+    The catalog, graph CSVs and region GeoPackages must already exist. Reject
+    stale catalog/filter/boundary hashes before mapping eligible source parts.
+    Return per-basemap counts of directed edges and qualifying ROW edges;
+    return an empty dictionary when disabled. Missing graphs raise
+    ``FileNotFoundError`` and incompatible evidence raises ``ValueError``.
+
+    Each basemap directory receives edge flags, project lineage, cell presence,
+    part overlays, centroid-link geometry and a provenance manifest. Existing
+    outputs are written again on rebuild; the candidate graph is not extended.
+    """
     if not config.existing_ng_row.enabled:
         return {}
     root = find_project_root()
@@ -177,7 +248,15 @@ def build_row_graphs(config) -> dict:
 
 
 def load_row_edges(path: Path, graph_path: Path, basemap_path: Path, settings) -> pd.DataFrame:
-    """Fail closed on stale geometry, policy, source or graph evidence."""
+    """Read ROW flags only when they match the selected Gold inputs.
+
+    ``path`` is the Silver edge CSV with an adjacent manifest; ``graph_path``
+    and ``basemap_path`` are the selected graph and region files. ``settings``
+    is the build profile's ``ExistingNGROWConfig``. Return the edge DataFrame
+    after matching hashes, source filters and connection method and checking
+    explicit boolean flags. Stale or incompatible evidence raises
+    ``ValueError`` and must be rebuilt in Silver. No files are modified.
+    """
     manifest = json.loads((path.parent / "manifest.json").read_text(encoding="utf-8"))
     if (manifest["graph_sha256"] != sha256(graph_path) or manifest["basemap_sha256"] != sha256(basemap_path)
         or manifest["row_edges_sha256"] != sha256(path) or manifest["method"] != METHOD
@@ -192,7 +271,14 @@ def load_row_edges(path: Path, graph_path: Path, basemap_path: Path, settings) -
 
 
 def attach_row_evidence(links: pd.DataFrame, evidence: pd.DataFrame | None) -> pd.DataFrame:
-    """Require complete directed graph coverage and matching edge identities."""
+    """Return pipeline links with validated, symmetric ROW eligibility flags.
+
+    ``links`` and ``evidence`` must cover the same directed ``edge_region``
+    IDs exactly once, with matching endpoints and physical ``distance_km``.
+    Missing evidence, asymmetric reverse flags or mismatched identities raise
+    ``ValueError``. The returned copy gains ``has_ng_row_connection``; source
+    tables, graph topology, distances and costs are not changed.
+    """
     if evidence is None or evidence.edge_region.duplicated().any() or set(evidence.edge_region) != set(links.edge_region):
         raise ValueError("ROW evidence must cover every directed graph edge exactly once")
     indexed = evidence.set_index("edge_region")

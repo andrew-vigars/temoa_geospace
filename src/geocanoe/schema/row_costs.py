@@ -6,7 +6,15 @@ import pandas as pd
 
 
 def validate_cost_bundle(greenfield, no_row, expected_config=None):
-    """Reject mixed or stale Silver curves rather than silently applying them."""
+    """Verify the fixed observations and fitted curves used for ROW CAPEX.
+
+    ``greenfield`` and ``no_row`` are EOS-template paths inside one Silver H2
+    output bundle. Its manifest must list both templates and every listed
+    file must retain its checksum. When ``expected_config`` is supplied, the
+    engineering manifest must also match that TOML's exact bytes. Return
+    nothing; invalid paths, missing bundle identity or stale hashes raise
+    ``ValueError``. This reads files but never prepares or refits a model.
+    """
     import hashlib
     import json
     from pathlib import Path
@@ -31,6 +39,14 @@ def validate_cost_bundle(greenfield, no_row, expected_config=None):
 
 
 def validate_curve_pair(greenfield: pd.DataFrame, no_row: pd.DataFrame | None) -> None:
+    """Require comparable greenfield and no-ROW economies-of-scale templates.
+
+    The DataFrames must share segment IDs and lower/upper capacity bounds.
+    The no-ROW template must satisfy the ordinary H2 template contract, and
+    neither per-kilometre CAPEX endpoint may exceed its greenfield counterpart
+    beyond numerical tolerance. Missing or incompatible data raises
+    ``ValueError``. Tables are not modified; this check does not fit curves.
+    """
     from geocanoe.schema.build import validate_h2_eos_template
     if no_row is None:
         raise ValueError("no_row_curve requires a prepared no-ROW EOS template")
@@ -45,6 +61,14 @@ def validate_curve_pair(greenfield: pd.DataFrame, no_row: pd.DataFrame | None) -
 
 
 def row_link_lookup(links: pd.DataFrame) -> pd.DataFrame:
+    """Index directed links after checking complete and symmetric ROW flags.
+
+    ``links`` must contain unique ``edge_region`` values, endpoints, physical
+    ``distance_km`` and explicit boolean ``has_ng_row_connection`` values.
+    Return the flag and distance columns indexed by edge ID. Missing reverse
+    edges or inconsistent eligibility raise ``ValueError``. Reverse symmetry
+    prevents the same physical corridor receiving direction-dependent savings.
+    """
     if "has_ng_row_connection" not in links or not links.has_ng_row_connection.isin([True, False]).all():
         raise ValueError("ROW cost policy requires complete boolean ROW evidence")
     if links.edge_region.duplicated().any():
@@ -58,7 +82,37 @@ def row_link_lookup(links: pd.DataFrame) -> pd.DataFrame:
 
 
 def apply_row_curve(mapped, links, no_row, stacks, mode, policy, multiplier):
-    """Replace per-km CAPEX before distance scaling; never modify OPEX distances."""
+    """Apply one ROW CAPEX policy to already-expanded pipeline EOS segments.
+
+    Parameters
+    ----------
+    mapped : pandas.DataFrame
+        Gold segment rows with directed edge IDs in ``region``, segment IDs,
+        per-kilometre CAPEX endpoints and ``pipeline_capex_distance_km``.
+    links : pandas.DataFrame
+        Complete directed graph links and symmetric ROW eligibility evidence.
+    no_row : pandas.DataFrame or None
+        Component-derived no-ROW template, required for ``no_row_curve``.
+    stacks : int
+        Number of complete capacity curves tiled for this technology.
+    mode : {'no_row_curve', 'multiplier'}
+        Replace the eligible curve or discount its existing CAPEX endpoints.
+    policy : {'retain', 'override'}
+        Preserve weighted CAPEX distance or replace it with physical kilometres.
+    multiplier : float
+        CAPEX factor used only in multiplier mode; validated by configuration.
+
+    Returns
+    -------
+    pandas.DataFrame
+        The same ``mapped`` object, modified in place for eligible rows only.
+
+    Notes
+    -----
+    Call before multiplying costs by distance. Capacity bounds and OPEX
+    distances are untouched; component savings and multiplier savings never
+    stack. Unsupported modes or policies raise ``ValueError``.
+    """
     from geocanoe.schema.build import stack_pipeline_eos_template
     lookup = row_link_lookup(links)
     selected = mapped.region.map(lookup.has_ng_row_connection).astype(bool)

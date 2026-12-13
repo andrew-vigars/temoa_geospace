@@ -17,11 +17,25 @@ MAPPED_KEYS = {'scenario', 'input_database', 'output_database'}
 
 
 def default_run_settings():
+    """Read shared solver/run defaults from the installed TEMOA template.
+
+    Return an ordinary dictionary without scenario and input/output database
+    keys, which are mapped separately from prepared Gold cases. This follows
+    the active TEMOA installation, including an editable local checkout.
+    """
     return {key: value for key, value in temoa_default_document().unwrap().items() if key not in MAPPED_KEYS}
 
 
 def validate_run_settings(settings):
-    """Validate template types and known choices without invoking a solver."""
+    """Validate shared TEMOA settings and return a merged, independent copy.
+
+    ``settings`` may partially override the installed template. Normalize a
+    legacy solver-name string, validate nested keys/types and known mode/solver
+    combinations, and merge omitted defaults. Changing solver without explicit
+    options clears the previous solver's option defaults. Invalid settings raise
+    ``ValueError``. Solver availability and model-specific feasibility are not
+    established here, and no solver process or file writes are started.
+    """
     from temoa.core.modes import TemoaMode
     from temoa.core.solver_spec import SolverSpec
     settings = deepcopy(settings)
@@ -82,6 +96,14 @@ def validate_run_settings(settings):
 
 
 def prepared_inventory(bundle):
+    """Read case mappings only from a successfully prepared Gold experiment.
+
+    ``bundle`` contains ``preparation.json`` and ``inventory.json``. Return the
+    case list after checking prepared status and unique scenario IDs. A planned,
+    failed or incomplete bundle raises ``ValueError`` with workflow guidance.
+    This validates inventory structure; individual database/manifest identities
+    are checked later by ``create_runset``.
+    """
     if not (bundle / 'preparation.json').is_file():
         if (bundle / 'plan.json').is_file():
             raise ValueError('This experiment has a plan, but Gold preparation has not started. '
@@ -102,7 +124,41 @@ def prepared_inventory(bundle):
 
 
 def create_runset(root, bundle, name, settings, enabled, batch_settings):
-    """Create a new revision; no Gold rebuilds and no changes to prior configs."""
+    """Write a new solver-configuration revision for already prepared Gold cases.
+
+    Parameters
+    ----------
+    root, bundle : Path
+        Repository root and prepared experiment directory contained within it.
+    name : str
+        New selection name under ``bundle/temoa_runs``; prior revisions cannot
+        be overwritten.
+    settings : dict
+        Shared TEMOA settings accepted by ``validate_run_settings``.
+    enabled : dict
+        Explicit boolean run selection keyed by every prepared Gold scenario ID.
+    batch_settings : dict
+        Boolean continue-on-failure, skip-completed and retry-failed settings.
+
+    Returns
+    -------
+    Path
+        The new runset directory containing solver TOMLs, a batch file, Gold
+        manifest snapshots, mapping/configuration hashes and a readable report.
+
+    Raises
+    ------
+    FileExistsError
+        The selection name already has a saved revision.
+    ValueError
+        Settings, selections or Gold manifest identities are incompatible.
+
+    Notes
+    -----
+    Gold databases are reused, not rebuilt or solved. Scenario IDs are mapped
+    to underscore-based TEMOA result labels. Partial failures retain a status
+    record; solver availability is checked during subsequent execution.
+    """
     root, bundle = root.resolve(), bundle.resolve()
     bundle.relative_to(root)
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,79}', name):

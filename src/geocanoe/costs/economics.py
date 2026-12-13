@@ -26,7 +26,39 @@ def _provenance_sha256(path, provenance):
 
 
 def conversion_basis(source_currency, source_year, source_scale=1.0, *, config=None):
-    """Return a checked multiplier and auditable economic inputs for one cost."""
+    """Calculate a checked cost multiplier with source-year FX and Canadian inflation.
+
+    Parameters
+    ----------
+    source_currency : str
+        Currency code present in the controlled exchange-rate table.
+    source_year : int
+        Price year of the source cost, not a technology projection/model year.
+    source_scale : float
+        Source currency units per recorded cost unit: 1 for dollars, for example,
+        or 1e6 for millions. Must be finite and positive.
+    config : Path or str, optional
+        Economic-policy TOML; defaults to ``registry/economics.toml``. Relative
+        paths are resolved from the repository root.
+
+    Returns
+    -------
+    dict
+        ``target_currency``, ``multiplier``, detailed ``basis`` and policy-file
+        identity. Multiply a source cost by the multiplier exactly once.
+
+    Raises
+    ------
+    ValueError
+        Policy, source hashes, year coverage, rates or scales are incompatible.
+
+    Notes
+    -----
+    Convert to CAD at the source-year exchange rate, then apply the Canadian
+    GDP implicit-price-index ratio and source/target scales. This uses controlled
+    local tables, not live rates, and applies neither financing nor time-horizon
+    multiplication. The returned provenance identifies both economic sources.
+    """
     root = find_project_root()
     path = Path(config) if config else root / "registry/economics.toml"
     if not path.is_absolute():
@@ -95,7 +127,13 @@ def conversion_basis(source_currency, source_year, source_scale=1.0, *, config=N
 
 
 def validate_preconverted_source(source, currency, year, *, config=None):
-    """Reject relabelling a source whose upstream conversion is already embedded."""
+    """Verify that an already-normalized source keeps its declared currency/year.
+
+    ``source`` names an entry in the selected economic policy's ``sources``
+    table. Return that entry only when it is declared already converted and
+    ``currency`` / ``year`` match it; otherwise raise ``ValueError``. This is
+    a guard against relabeling or double conversion, not a numeric converter.
+    """
     root = find_project_root()
     path = Path(config) if config else root / "registry/economics.toml"
     if not path.is_absolute():

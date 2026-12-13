@@ -8,11 +8,29 @@ CONVENTIONAL_GROUP = 'GSL_CONVENTIONAL_POLICY'
 
 
 def rebuild_national_synthetic_share(db: dict, period: int, share: float) -> None:
-    """Cap conventional annual supply at (1-share) times fixed annual demand.
+    """Enforce a minimum national synthetic share through a conventional-supply cap.
 
-    In the current closed gasoline system, all remaining demand is served by
-    synthesis. Count backup supply as conventional so synthetic production
-    lost in delivery does not earn credit.
+    Parameters
+    ----------
+    db : dict of pandas.DataFrame
+        Mutable Gold table collection. Demand and efficiency routes must already
+        be built; existing policy group/membership/activity rows are replaced.
+    period : int
+        Optimization-period label used to select annual ``d_gsl`` demand.
+    share : float
+        Minimum synthetic fraction in ``[0, 1]``, not a percentage. Zero removes
+        earlier policy rows without adding a constraint.
+
+    Notes
+    -----
+    Modify ``tech_group``, ``tech_group_member`` and ``limit_activity`` in place.
+    Cap conventional annual delivery at ``(1 - share) * national annual demand``
+    in tonnes/year; do not multiply by the period duration. The current closed
+    gasoline system serves the remainder through synthesis. ``GSL_BACKUP`` is
+    conventional, and its delivery must have unit efficiency so losses cannot
+    accidentally earn synthetic credit. No city-specific minimum is imposed.
+
+    Invalid shares, demand or conventional-route assumptions raise ``ValueError``.
     """
     if not math.isfinite(share) or not 0 <= share <= 1:
         raise ValueError('National synthetic gasoline share must be finite and in [0, 1]')

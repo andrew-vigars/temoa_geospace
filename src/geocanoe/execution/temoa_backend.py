@@ -12,7 +12,14 @@ from temoa.cli import setup_logging as setup_temoa_logging
 
 
 def distribution_record() -> dict[str, Any]:
-    """Return reproducible provenance for the installed TEMOA distribution."""
+    """Describe the active TEMOA installation for reproducible run manifests.
+
+    Return distribution version and available direct-URL/editable/VCS metadata.
+    Unavailable provenance fields are ``None`` rather than guessed from the
+    declared dependency pin. An absent distribution raises ``RuntimeError``.
+    Reading an editable install does not establish its working-tree cleanliness.
+    This inspects package metadata only and does not launch a model.
+    """
 
     try:
         installed = distribution("temoa")
@@ -61,11 +68,17 @@ def run_temoa(
     *,
     silent: bool,
 ) -> None:
-    """Build and solve a model through TEMOA v4's importable Python API.
+    """Invoke the installed TEMOA v4 API for an already prepared run database.
 
-    TEMOA's CLI normally installs its console and file logging handlers before
-    constructing the model. Imported execution must do that explicitly so each
-    GeoCANOE run retains TEMOA's canonical ``temoa-run.log`` artifact.
+    ``config_path`` supplies solver/model execution options; ``output_path``
+    receives TEMOA's logs and outputs. Configure package logging, build
+    ``TemoaConfig`` and execute ``TemoaSequencer``. With ``silent=False``, show
+    the config and require an explicit terminal confirmation; rejection raises
+    ``RuntimeError``. Solver/model errors otherwise propagate to the run wrapper.
+
+    This is the GeoCANOE-to-optimizer boundary. It does not construct Gold or
+    make the input database copy: ``execution.run`` owns isolation, effective
+    paths, diagnostics, provenance and failure retention around this call.
     """
 
     setup_temoa_logging(output_path, silent=silent)
