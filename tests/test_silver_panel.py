@@ -3,13 +3,15 @@ from pathlib import Path
 import tkinter as tk
 import tomllib
 
+import yaml
+
 from geocanoe.execution.silver_panel import SilverPanel
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_categories_preserve_profiles_and_road_selection_is_exclusive():
+def test_categories_preserve_profiles_and_road_selection_is_exclusive(tmp_path):
     window = tk.Tk()
     window.withdraw()
     try:
@@ -61,6 +63,24 @@ def test_categories_preserve_profiles_and_road_selection_is_exclusive():
         assert tomllib.loads(panel.text())['hydrography']['lines']['classes'] == ['watercourse']
         panel.fields[('basemaps', 'projected', 'resolutions_km')][0].set('25, 50, 75')
         assert tomllib.loads(panel.text())['basemaps']['projected']['resolutions_km'] == [25, 50, 75]
+        penalty_path = ('pipeline_impedance', 'penalty_profile')
+        penalty_widget, _ = panel.path_controls[penalty_path][0]
+        assert set(penalty_widget.cget('values')) == {
+            'legacy_reference_v1', 'morgan_screening_v1', 'no_penalties'
+        }
+        penalty_widget.set('morgan_screening_v1')
+        assert tomllib.loads(panel.text())['pipeline_impedance']['penalty_profile'] == 'morgan_screening_v1'
+        original_registry = ROOT / 'registry/pipeline_impedance_penalties.yaml'
+        custom = yaml.safe_load(original_registry.read_text(encoding='utf-8'))
+        custom['profiles'] = {'custom_only': custom['profiles']['no_penalties']}
+        registry_path = tmp_path / 'penalties.yaml'
+        registry_path.write_text(yaml.safe_dump(custom), encoding='utf-8')
+        registry_field, _ = panel.fields[('pipeline_impedance', 'penalty_registry')]
+        registry_field.set(str(registry_path))
+        panel.refresh_penalty_profiles()
+        assert penalty_widget.cget('values') == ('custom_only',)
+        penalty_widget.set('custom_only')
+        assert tomllib.loads(panel.text())['pipeline_impedance']['penalty_profile'] == 'custom_only'
         for key in ('minimum_population', 'candidate_minimum_population'):
             choices = panel.category_controls[('gasoline_demand', 'proxies', key)]
             assert list(choices) == ['1000', '30000', '100000']

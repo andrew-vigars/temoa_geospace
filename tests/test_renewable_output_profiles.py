@@ -1,7 +1,11 @@
+import json
+import sqlite3
+
 import pandas as pd
 import pytest
 
-from geocanoe.analysis.renewables import weighted_profiles
+from geocanoe.acquisition.era5_renewables import sha256
+from geocanoe.analysis.renewables import export_renewable_profiles, weighted_profiles
 
 
 def test_province_profile_uses_capacity_and_sums_vintages():
@@ -31,3 +35,51 @@ def test_province_profile_uses_capacity_and_sums_vintages():
     partial = pd.concat([profiles, profiles.iloc[[0]].assign(month=2, hours=672)])
     with pytest.raises(ValueError, match="Missing renewable profile months"):
         weighted_profiles(capacity, partial, pd.Series({"a": "AB", "b": "AB"}))
+
+
+def test_export_reads_backend_recorded_in_silver_manifest(tmp_path, monkeypatch):
+    xr = pytest.importorskip("xarray")
+    pytest.importorskip("h5py")
+    pytest.importorskip("h5netcdf")
+    import geopandas as gpd
+
+    database = tmp_path / "run.sqlite"
+    source = tmp_path / "silver"
+    source.mkdir()
+    database.with_suffix(".manifest.json").write_text(json.dumps({
+        "resolved_gold_configuration": {
+            "renewables_bundle_dir": str(source / "temoa_inputs"),
+            "gasoline_demand_path": "unused.gpkg",
+        }
+    }))
+    with sqlite3.connect(database) as connection:
+        capacity = pd.DataFrame([
+            dict(scenario="s", period=2030, region="a", tech="WIND_GEN", capacity=2)
+        ])
+        capacity.to_sql("output_net_capacity", connection, index=False)
+    geography = pd.DataFrame({"region": ["a"], "province": ["AB"]})
+    monkeypatch.setattr(gpd, "read_file", lambda *args, **kwargs: geography)
+    hashes = {}
+    for month in range(1, 13):
+        path = source / f"month_{month:02}.nc"
+        dataset = xr.Dataset(
+            {"wind_cf": (("time", "region"), [[0.5]])},
+            coords={"time": [pd.Timestamp(2018, month, 1)], "region": ["a"]},
+        )
+        dataset.to_netcdf(path, engine="h5netcdf")
+        hashes[path.name] = sha256(path)
+    (source / "manifest.json").write_text(json.dumps({
+        "netcdf_engine": "h5netcdf", "monthly_sha256": hashes,
+    }))
+    open_dataset = xr.open_dataset
+
+    def open_h5netcdf(path, *, engine):
+        assert engine == "h5netcdf"
+        return open_dataset(path, engine=engine)
+
+    monkeypatch.setattr(xr, "open_dataset", open_h5netcdf)
+    report = export_renewable_profiles(database, tmp_path)
+    assert report["status"] == "success"
+    result = pd.read_csv(tmp_path / "renewable_profiles" / "province_monthly.csv")
+    assert result["month"].tolist() == list(range(1, 13))
+    assert result["factor"].eq(0.5).all()

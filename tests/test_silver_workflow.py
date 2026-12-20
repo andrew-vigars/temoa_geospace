@@ -71,6 +71,25 @@ def test_atlite_preflight_skips_unselected_or_disabled_renewables(monkeypatch, e
     silver.validate_runtime_dependencies(SimpleNamespace(renewables_enabled=enabled), stages)
 
 
+def test_preflight_checks_configured_netcdf_backend(tmp_path, monkeypatch):
+    from geocanoe.execution import silver
+
+    settings = tmp_path / "renewables.toml"
+    settings.write_text('netcdf_engine = "h5netcdf"\n')
+    config = SimpleNamespace(renewables_enabled=True, renewables_config=str(settings))
+    imports = []
+
+    def blocked(name):
+        imports.append(name)
+        if name == "h5py":
+            raise ImportError("DLL blocked")
+
+    monkeypatch.setattr(silver.importlib, "import_module", blocked)
+    with pytest.raises(ImportError, match="h5netcdf.*h5py.*DLL blocked"):
+        silver.validate_runtime_dependencies(config, ("renewables_atlite",))
+    assert imports == ["atlite", "h5netcdf", "h5py"]
+
+
 def test_basemaps_follow_nrn_road_preparation() -> None:
     assert SILVER_STAGE_DEPENDENCIES["basemaps"] == ("roads",)
     assert SILVER_STAGE_ORDER.index("roads") < SILVER_STAGE_ORDER.index("basemaps")

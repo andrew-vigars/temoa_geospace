@@ -1,6 +1,7 @@
-# Inactive draft; the current Silver workflow still reads the YAML registry.
+# Provisional active subset; canonical executable values are mirrored in
+# registry/pipeline_impedance_penalties.yaml for the current Silver engine.
 profile_id = "morgan_screening_v1"
-status = "draft_not_consumed"
+status = "provisional_active_partial"
 
 [method]
 intersection_crs = "EPSG:3347"
@@ -37,4 +38,4 @@ limitations = "Industry rules of thumb from 2009; currency year and contingency 
 canadian_precedent = "Ayotte-Sauve et al. (2026), Multiperiod strategic planning of CO2 capture, transport, utilization and storage with multimodal transportation, section 6.1; US weights are illustrative for Canada."
 precedent_doi = "10.1016/j.compchemeng.2025.109525"
 precedent_zotero = "zotero://select/library/items/5G9VZYE8"
-pending = "Verify land-cover legend; define high-population threshold and river widths; acquire DEM; source lake reference. See README for implementation plan."
+pending = "Active subset uses >1199 persons/km2 for high population. Verify land-cover legend; define river widths; acquire DEM; source lake reference. See README for deferred implementation."

@@ -17,9 +17,11 @@ from typing import Any
 from tkinter import filedialog, messagebox, ttk
 
 import tomlkit
+import yaml
 
 from geocanoe.config import load_geospatial_build_config
 from geocanoe.execution.workflow_process import WorkflowProcess
+from geocanoe.registry.pipeline_impedance import PipelinePenaltyRegistry
 
 
 DEFAULT_UI_BUILD_PROFILE = 'config/build_profiles/sample_build_profile.toml'
@@ -204,6 +206,7 @@ class SilverPanel(ttk.Frame):
         for province in ('NL', 'PE', 'NS', 'NB', 'QC', 'ON', 'MB', 'SK', 'AB', 'BC', 'YT', 'NT', 'NU'):
             hubs.setdefault(province, 0)
         self.add_fields(values)
+        self.refresh_penalty_profiles()
         scope_group = ttk.LabelFrame(self.form, text='Renewable coverage', padding=12)
         scope_group.pack(fill='x', padx=(0, 8), pady=(0, 10))
         ttk.Label(scope_group, textvariable=self.renewable_scope, wraplength=850,
@@ -311,6 +314,10 @@ class SilverPanel(ttk.Frame):
             if isinstance(value, bool):
                 variable = tk.BooleanVar(value=value)
                 widget = ttk.Checkbutton(group, variable=variable)
+            elif path == ('pipeline_impedance', 'penalty_profile'):
+                variable = tk.StringVar(value=str(value))
+                widget = ttk.Combobox(group, textvariable=variable, state='readonly',
+                                      postcommand=self.refresh_penalty_profiles)
             else:
                 variable = tk.StringVar(value=list_text(value) if isinstance(value, list) else str(value))
                 options = self.choices('.'.join(path))
@@ -407,6 +414,20 @@ class SilverPanel(ttk.Frame):
                  'gasoline_demand.proxies.empty_jurisdiction_policy': 'SUPPORTED_GASOLINE_EMPTY_JURISDICTION_POLICIES'}
         return sorted(getattr(config, names[path])) if path in names else None
 
+    def penalty_registry(self, path: str) -> PipelinePenaltyRegistry:
+        return PipelinePenaltyRegistry(self.root / Path(path).expanduser())
+
+    def refresh_penalty_profiles(self):
+        """Populate the selector from the current registry field."""
+        path, _ = self.fields[('pipeline_impedance', 'penalty_registry')]
+        widget, _ = self.path_controls[('pipeline_impedance', 'penalty_profile')][0]
+        try:
+            options = sorted(self.penalty_registry(str(path.get()).strip()).list_profiles())
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            options = []
+            self.status.set(f'Cannot load pipeline penalty profiles: {error}')
+        widget.configure(values=options)
+
     def validate_text(self, text):
         """Validate candidate TOML through the real project loader using a temporary file.
 
@@ -420,7 +441,10 @@ class SilverPanel(ttk.Frame):
         with tempfile.TemporaryDirectory(dir=scratch, prefix='silver_profile_') as directory:
             path = Path(directory) / 'profile.toml'
             path.write_text(text, encoding='utf-8')
-            load_geospatial_build_config(path)
+            config = load_geospatial_build_config(path)
+            if config.pipeline_impedance.enabled:
+                registry = self.penalty_registry(config.pipeline_impedance.penalty_registry)
+                registry.get_profile(config.pipeline_impedance.penalty_profile)
 
     def save(self):
         """Validate edited values and prompt for a destination profile.

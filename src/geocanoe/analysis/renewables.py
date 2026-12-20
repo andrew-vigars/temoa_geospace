@@ -71,6 +71,7 @@ def export_renewable_profiles(database, output_dir):
 
     source = Path(bundle).parent
     manifest = json.loads((source / "manifest.json").read_text())
+    engine = manifest.get("netcdf_engine", "netcdf4")
     with sqlite3.connect(database) as connection:
         capacity = pd.read_sql_query(
             "SELECT scenario, period, region, tech, capacity FROM output_net_capacity "
@@ -91,7 +92,7 @@ def export_renewable_profiles(database, output_dir):
         path = source / name
         if sha256(path) != digest:
             raise ValueError(f"Renewable profile checksum mismatch: {path}")
-        with xr.open_dataset(path, engine="netcdf4") as weather:
+        with xr.open_dataset(path, engine=engine) as weather:
             hours = weather.sizes["time"]
             month = pd.Timestamp(weather.time.values[0]).month
             months.append(month)

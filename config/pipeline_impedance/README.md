@@ -1,8 +1,14 @@
 # Pipeline effective-distance profile drafts
 
-`morgan_screening_v1.toml` is an inactive design draft. The existing workflow
-continues to read `registry/pipeline_impedance_penalties.yaml`; no build profile,
-Silver stage, Gold setting or generated output is changed by adding this file.
+`morgan_screening_v1.toml` documents a provisional profile. Its executable
+existing-engine subset is mirrored in `registry/pipeline_impedance_penalties.yaml`
+and can be selected as `morgan_screening_v1` in a Silver build profile.
+
+The active subset applies Morgan's 2.0 high-population construction-cost ratio
+as a 1.0 added-distance factor to the existing highest population-density band
+(`>1199 persons/km2`). Aboriginal Lands and NHN lakes remain visible but
+unweighted. Wetlands, rivers and mountainous terrain remain deferred because
+the current engine does not yet produce their required exposure classifications.
 
 The draft retains straight centroid edges and converts NETL-reported construction
 cost ratios to equivalent-distance multipliers. References, original table values,
@@ -49,8 +55,7 @@ proposed candidate network; inland lake crossings require a separate reference.
 - **Corridors:** promote the exploratory existing-NG ROW work through registered
   Bronze/Silver provenance and define usable alignment before assigning benefits.
 
-The active profile remains unchanged until these changes are implemented and a
-new build/profile is selected explicitly.
+The remaining components stay inactive until these changes are implemented.
 
 ## Implementation contract
 

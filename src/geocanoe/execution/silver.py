@@ -1523,6 +1523,23 @@ def validate_runtime_dependencies(
             f"Original error: {exc}"
         ) from exc
 
+    settings_path = PROJECT_ROOT / config.renewables_config
+    with settings_path.open("rb") as stream:
+        engine = tomllib.load(stream).get("netcdf_engine", "netcdf4")
+    if engine not in ("h5netcdf", "netcdf4"):
+        raise ValueError("netcdf_engine must be h5netcdf or netcdf4.")
+    modules = ("h5netcdf", "h5py") if engine == "h5netcdf" else ("netCDF4",)
+    for module in modules:
+        try:
+            importlib.import_module(module)
+        except (ImportError, OSError) as exc:
+            raise ImportError(
+                f"NetCDF runtime preflight failed for {engine!r} in {settings_path}: "
+                f"could not load {module}. Check the renewable dependencies and "
+                f"Windows Code Integrity log if Application Control reports a block. "
+                f"Original error: {exc}"
+            ) from exc
+
 
 def run_silver_workflow(
     *,

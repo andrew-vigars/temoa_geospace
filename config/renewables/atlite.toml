@@ -3,7 +3,9 @@
 settings_version = "1.0.1"
 
 # Build profile controls study area and projected basemap resolutions (>=25 km).
-netcdf_engine = "netcdf4"
+# h5netcdf avoids the unsigned AWS DLL bundled in the PyPI netCDF4 wheel,
+# which enterprise Windows Application Control policies may block.
+netcdf_engine = "h5netcdf"
 # One spatially weighted T1/T2/T3/T4 wind option and one tracking-PV option per region.
 resource_representation = "one_option_per_region"
 weather_year = 2018

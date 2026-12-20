@@ -41,8 +41,8 @@ each needs an owner and a citation. Processing logic is in [Part A](../data-proc
 
 ## Pipeline impedance penalty profiles
 
-- **What:** named assumption sets: `no_penalties` (control) and `legacy_reference_v1`. Each layer records its penalty method, value and an `evidence` block (status, citation, note).
-- **Provenance:** all non-control values are `legacy_model_assumption_unvalidated`, inherited from the earlier `Hydrogen_Project_Final` model.
+- **What:** named assumption sets: `no_penalties` (control), `legacy_reference_v1`, and the provisional executable subset `morgan_screening_v1`. Each layer records its penalty method, value and an `evidence` block (status, citation, note). Morgan currently weights only the highest population-density band; terrain and water components remain deferred.
+- **Provenance:** legacy values are `legacy_model_assumption_unvalidated`, inherited from the earlier `Hydrogen_Project_Final` model. The Morgan subset is explicitly marked provisional and cites the NETL screening reference.
 - **How to update:** add a new named profile and select it with `[pipeline_impedance].penalty_profile`. Do not edit an existing profile, because the profile name appears in the Silver build ID.
 
 ## Technology and cost tables

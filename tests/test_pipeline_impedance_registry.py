@@ -25,6 +25,13 @@ def test_committed_penalty_profiles_are_audited_and_sources_are_registered() -> 
     legacy_population = penalties.get_layer(
         "legacy_reference_v1", "population_exposure"
     )
+    morgan_aboriginal = penalties.get_layer(
+        "morgan_screening_v1", "aboriginal_lands"
+    )
+    morgan_nhn = penalties.get_layer("morgan_screening_v1", "nhn_waterbodies")
+    morgan_population = penalties.get_layer(
+        "morgan_screening_v1", "population_exposure"
+    )
 
     assert disabled.enabled is False
     assert disabled.applied_scalar == 0.0
@@ -42,3 +49,9 @@ def test_committed_penalty_profiles_are_audited_and_sources_are_registered() -> 
     assert legacy_population.penalty_method == "population_density_band_factor"
     assert [band.factor for band in legacy_population.bands] == [0.0, 0.11, 0.43, 0.82]
     assert legacy_population.source_id in sources.list_ids()
+    assert morgan_aboriginal.enabled is False
+    assert morgan_nhn.enabled is False
+    assert morgan_population.enabled is True
+    assert [band.factor for band in morgan_population.bands] == [0.0, 0.0, 0.0, 1.0]
+    assert "provisional" in morgan_population.evidence_status
+    assert morgan_population.source_id in sources.list_ids()

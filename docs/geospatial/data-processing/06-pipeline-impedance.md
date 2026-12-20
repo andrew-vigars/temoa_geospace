@@ -39,7 +39,7 @@ Build profile `[pipeline_impedance]` and `[hydrography]`:
 |---|---|---|
 | `pipeline_impedance.enabled` | `true` | Master switch |
 | `penalty_registry` | `registry/pipeline_impedance_penalties.yaml` | Penalty assumptions file |
-| `penalty_profile` | `legacy_reference_v1` | Named assumption set (`no_penalties` is the control) |
+| `penalty_profile` | `legacy_reference_v1` | Named assumption set (`no_penalties` is the control; `morgan_screening_v1` is provisional) |
 | `output_crs` | `EPSG:3347` | Projected CRS for lengths and areas |
 | `hydrography.polygons.classes` | `["lake"]` | NHN classes used |
 | `hydrography.polygons.minimum_source_area_km2.lake` | `50.0` | Minimum lake area |
@@ -70,6 +70,16 @@ All of these values are labelled `legacy_model_assumption_unvalidated` in the
 registry, i.e. inherited from the earlier `Hydrogen_Project_Final` model.
 **[cite-data]** Replace or support the 9.0 factors and the 157/703/1199 band
 thresholds and 0.11/0.43/0.82 factors with literature or consultation-based sources.
+
+### Penalty profile `morgan_screening_v1`
+
+This selectable profile is an explicitly partial implementation of the
+Morgan/NETL screening draft. It applies the reported high-population ratio of
+2.0 as an added-distance factor of 1.0 to the existing highest population band
+(`>1199 persons/km²`). Aboriginal Lands and NHN lakes are retained as auditable
+evidence but receive no penalty. Wetlands, rivers and mountainous terrain are
+not yet classified by the current Silver engine and therefore do not contribute
+to this profile. Its evidence status and manifests identify it as provisional.
 
 ### Evidence layers
 

@@ -49,6 +49,9 @@ def annual_assignment(output, settings, weather_month):
     path = directory / "resource.nc"
     record = directory / "resource.json"
     p = policy(settings)
+    engine = settings.get("netcdf_engine", "netcdf4")
+    if engine not in {"h5netcdf", "netcdf4"}:
+        raise ValueError("netcdf_engine must be h5netcdf or netcdf4.")
     if path.exists():
         captured = json.loads(record.read_text())
         if (
@@ -57,7 +60,7 @@ def annual_assignment(output, settings, weather_month):
             or captured["sha256"] != sha256(path)
         ):
             raise ValueError("Wind resource cache checksum/policy mismatch.")
-        with xr.open_dataset(path, engine="netcdf4") as ds:
+        with xr.open_dataset(path, engine=engine) as ds:
             return ds.load()
     total: xr.DataArray | None = None
     count = 0
@@ -104,7 +107,7 @@ def annual_assignment(output, settings, weather_month):
         design_four="Below T3 threshold; ATB Class 10 / T4",
     )
     temporary = path.with_suffix(".partial.nc")
-    result.to_netcdf(temporary, engine="netcdf4")
+    result.to_netcdf(temporary, engine=engine)
     temporary.replace(path)
     manifest(
         record,

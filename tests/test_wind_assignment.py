@@ -45,11 +45,12 @@ def test_assignment_uses_entire_year_and_checked_cache(tmp_path, monkeypatch):
             coords={"time": time, "y": [50], "x": [-100]},
         ), None
 
-    result = assignment.annual_assignment(tmp_path, {"weather_year": 2018}, weather)
+    settings = {"weather_year": 2018, "netcdf_engine": "h5netcdf"}
+    result = assignment.annual_assignment(tmp_path, settings, weather)
     assert result.design.item() == 3
     assert calls == list(range(1, 13))
     assignment.annual_assignment(
-        tmp_path, {"weather_year": 2018}, lambda m: pytest.fail("cache not reused")
+        tmp_path, settings, lambda m: pytest.fail("cache not reused")
     )
 
 

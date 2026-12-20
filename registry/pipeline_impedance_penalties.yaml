@@ -109,3 +109,59 @@ profiles:
             clipped to the 2021 Statistics Canada population-centre footprint.
             The four factors reproduce the legacy density thresholds, but the
             values are not yet literature-validated Canadian routing penalties.
+
+  morgan_screening_v1:
+    description: >-
+      Provisional executable subset of the Morgan/NETL screening profile. It
+      applies the reported 2.0 high-population construction-cost ratio as a 1.0
+      additional-distance factor to the existing highest population-density
+      band. Wetland, river and mountainous-terrain processing remains deferred.
+    layers:
+      aboriginal_lands:
+        enabled: false
+        source_id: nrcan_aboriginal_lands_national_en
+        penalty_method: additional_distance_factor
+        scalar: 0.0
+        evidence:
+          status: provisional_morgan_screening_unweighted
+          citation: Morgan, Guinan, and Sheriff (2023), FECM/NETL CO2 Transport Cost Model
+          publication_year: 2023
+          url: null
+          note: >-
+            The Morgan screening reference does not assign an Aboriginal Lands
+            multiplier. The evidence remains available for audit but is unweighted.
+      nhn_waterbodies:
+        enabled: false
+        source_id: nrcan_nhn_hhyd_national_en
+        penalty_method: additional_distance_factor
+        scalar: 0.0
+        evidence:
+          status: provisional_morgan_screening_unweighted
+          citation: Morgan, Guinan, and Sheriff (2023), FECM/NETL CO2 Transport Cost Model
+          publication_year: 2023
+          url: null
+          note: >-
+            The reported wetland ratio is not applied to NHN lakes. Wetland
+            raster exposure and river-width treatment remain deferred.
+      population_exposure:
+        enabled: true
+        source_id: statcan_2021_da_population_density_inputs
+        penalty_method: population_density_band_factor
+        scalar: 0.0
+        density_field: population_density_per_km2
+        spatial_scope: statcan_population_centres
+        bands:
+          - {name: below_157, minimum: null, maximum: 157, maximum_inclusive: false, factor: 0.0}
+          - {name: 157_to_703, minimum: 157, maximum: 703, maximum_inclusive: true, factor: 0.0}
+          - {name: 703_to_1199, minimum: 703, minimum_inclusive: false, maximum: 1199, maximum_inclusive: true, factor: 0.0}
+          - {name: above_1199, minimum: 1199, minimum_inclusive: false, maximum: null, factor: 1.0}
+        evidence:
+          status: provisional_morgan_screening_unvalidated
+          citation: Morgan, Guinan, and Sheriff (2023), Section 4, Exhibit 4-4
+          publication_year: 2023
+          url: null
+          note: >-
+            Morgan reports a high-population construction-cost ratio of 2.0
+            relative to flat dry terrain. The active existing-engine subset uses
+            the legacy top density threshold (>1199 persons/km2) as a provisional
+            classifier and converts 2.0 total cost to a 1.0 added-distance factor.

@@ -1439,6 +1439,7 @@ def run_renewables_build(
                 "weighting": "eligible area within production polygons"
                 if land_identity["policy"]["enabled"]
                 else "uniform area within Census-clipped production polygons",
+                "netcdf_engine": engine,
                 "monthly_sha256": {p.name: sha256(p) for p in monthly},
             },
         )

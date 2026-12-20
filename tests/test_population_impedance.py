@@ -40,6 +40,17 @@ def test_density_thresholds_reproduce_legacy_model() -> None:
     ]
 
 
+def test_morgan_screening_uses_provisional_high_population_band() -> None:
+    penalty = PipelinePenaltyRegistry().get_layer(
+        "morgan_screening_v1", "population_exposure"
+    )
+    values = pd.Series([0, 1199, 1199.1, 2000])
+
+    classified = classify_population_density(values, penalty.bands)
+
+    assert classified["configured_factor"].tolist() == [0.0, 0.0, 1.0, 1.0]
+
+
 def test_da_density_is_clipped_to_population_centres_and_audited() -> None:
     das = gpd.GeoDataFrame(
         {
