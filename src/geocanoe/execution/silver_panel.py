@@ -30,7 +30,7 @@ DEFAULT_UI_BUILD_PROFILE = 'config/build_profiles/sample_build_profile.toml'
 SECTION_NOTES = {
     'h2_pipeline_costs': 'Controlled model TOML and fixed CSVs live under data_files/models/cost_models. Prepare the CSVs after changing assumptions, then build Silver. Excel is a verification reference only.',
     'existing_ng_row': 'Notebook 26: a continuous eligible source part must occupy both cells and intersect their shared boundary. Bronze imports the pinned GEM package manually. Gold selects the ROW curve and penalty policy independently.',
-    'profile': 'The profile ID identifies this build. A new filename alone does not isolate processed datasets.',
+    'profile': 'The profile ID identifies this build and sets the saved filename: <id>.toml.',
     'study_area': 'Select the study jurisdictions. The label is used in processed filenames; keep it consistent with the intended study area.',
     'basemaps': 'Centroid retention also keeps tiles traversed by the selected NRN road layer, preserving road corridors over water. Resolution changes the spatial representation and model size.',
     'basemaps.projected': 'Projected grid sizes are in kilometres (EPSG:3347). Leave empty to skip this grid family.',
@@ -150,7 +150,7 @@ class SilverPanel(ttk.Frame):
         ttk.Label(self, textvariable=self.source).pack(anchor='w', pady=6)
         bar = ttk.Frame(self)
         bar.pack(fill='x', pady=6)
-        for label, command in [('Load profile…', self.load), ('Save profile as…', self.save),
+        for label, command in [('Load profile…', self.load), ('Save profile', self.save),
                                ('Validate inputs', lambda: self.start(True)), ('Build Silver', lambda: self.start(False)),
                                ('Prepare H2 model CSVs', lambda: self.start(False, prepare_model=True))]:
             button = ttk.Button(bar, text=label, command=command)
@@ -432,8 +432,7 @@ class SilverPanel(ttk.Frame):
         """Validate candidate TOML through the real project loader using a temporary file.
 
         Write only under repository ``.tmp`` and remove that scratch directory on
-        exit. Parse/configuration errors propagate; successful validation returns
-        nothing and leaves the saved profile unchanged.
+        exit. Return the validated build ID and leave the saved profile unchanged.
         """
         parse_profile(text)
         scratch = self.root / '.tmp'
@@ -445,23 +444,25 @@ class SilverPanel(ttk.Frame):
             if config.pipeline_impedance.enabled:
                 registry = self.penalty_registry(config.pipeline_impedance.penalty_registry)
                 registry.get_profile(config.pipeline_impedance.penalty_profile)
+            return config.build_id
 
     def save(self):
-        """Validate edited values and prompt for a destination profile.
+        """Save the validated profile as <build-id>.toml beside the loaded file.
 
-        Return true after writing UTF-8 TOML and updating ``path``/status, or false
-        if the dialog is cancelled or validation/write errors are displayed. This
-        does not execute Silver or create a Gold scenario.
+        Return false on a declined replacement or validation/write error.
         """
         try:
             text = self.text()
-            self.validate_text(text)
-            path = filedialog.asksaveasfilename(parent=self, title='Save Silver build profile',
-                initialdir=self.root / 'config/build_profiles', defaultextension='.toml', filetypes=[('TOML', '*.toml')])
-            if not path:
-                return False
-            Path(path).write_text(text, encoding='utf-8')
-            self.path = Path(path).resolve()
+            build_id = self.validate_text(text)
+            directory = self.path.parent if self.path else self.root / 'config/build_profiles'
+            path = directory / f'{build_id}.toml'
+            if path != self.path and path.exists():
+                if not messagebox.askyesno(
+                    'Replace Silver profile?', f'Replace the existing profile at {path}?', parent=self
+                ):
+                    return False
+            path.write_text(text, encoding='utf-8')
+            self.path = path.resolve()
             self.source.set(str(self.path))
             self.status.set('Profile saved. Validate inputs or build Silver independently.')
             return True

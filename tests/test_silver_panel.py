@@ -2,6 +2,8 @@
 from pathlib import Path
 import tkinter as tk
 import tomllib
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import yaml
 
@@ -9,6 +11,27 @@ from geocanoe.execution.silver_panel import SilverPanel
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_save_uses_profile_id_for_filename(tmp_path, monkeypatch):
+    original = tmp_path / 'old-name.toml'
+    original.write_text('[profile]\nid = "old"\n', encoding='utf-8')
+    text = '[profile]\nid = "laptop-v2"\n'
+    panel = SimpleNamespace(
+        path=original, text=lambda: text, validate_text=lambda _: 'laptop-v2',
+        source=Mock(), status=Mock(),
+    )
+    destination = tmp_path / 'laptop-v2.toml'
+    destination.write_text('existing profile', encoding='utf-8')
+    confirm = Mock(side_effect=[False, True])
+    monkeypatch.setattr('geocanoe.execution.silver_panel.messagebox.askyesno', confirm)
+
+    assert not SilverPanel.save(panel)
+    assert destination.read_text(encoding='utf-8') == 'existing profile'
+    assert SilverPanel.save(panel)
+    assert panel.path == destination
+    assert destination.read_text(encoding='utf-8') == text
+    assert original.read_text(encoding='utf-8') == '[profile]\nid = "old"\n'
 
 
 def test_categories_preserve_profiles_and_road_selection_is_exclusive(tmp_path):
