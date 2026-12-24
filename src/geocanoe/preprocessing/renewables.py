@@ -7,6 +7,7 @@ import calendar
 import csv
 from datetime import datetime, timezone
 import json
+from importlib.resources import as_file, files
 from inspect import getfile
 import sqlite3
 from pathlib import Path
@@ -822,17 +823,21 @@ def resource_summary(annual, crosswalk, tables, settings, output):
     return result
 
 
-def validate_temoa_tables(tables, schema_path):
+def validate_temoa_tables(tables, schema_path=None):
     """Insert exported renewable rows into an in-memory TEMOA v4 schema.
 
     ``tables`` is the row dictionary returned by ``gold_tables`` and
-    ``schema_path`` is the SQL schema to validate against. Return validation
+    ``schema_path`` optionally overrides the installed TEMOA SQL schema. Return validation
     metadata after schema/row checks; invalid rows propagate database or
     validation errors. The supplied schema file and on-disk model databases
     are never modified, and no solver is invoked.
     """
+    if schema_path is None:
+        resource = files("temoa.db_schema").joinpath("temoa_schema_v4.sql")
+        with as_file(resource) as installed_schema:
+            return validate_temoa_tables(tables, installed_schema)
     with sqlite3.connect(":memory:") as db:
-        db.executescript(Path(schema_path).read_text())
+        db.executescript(Path(schema_path).read_text(encoding="utf-8"))
         periods = sorted(
             {
                 int(r[k])
@@ -1033,9 +1038,7 @@ def refresh_parameter_exports(output, settings_path=None):
         output / "temoa_inputs",
     )
     resource_summary(annual, crosswalk, tables, settings, output)
-    validation = validate_temoa_tables(
-        tables, root.parent / "temoa/temoa/db_schema/temoa_schema_v4.sql"
-    )
+    validation = validate_temoa_tables(tables)
     manifest(output / "temoa_inputs/schema_validation.json", validation)
     costs.to_csv(output / "atb_selected_rows.csv", index=False)
     crosswalk.to_csv(output / "technology_crosswalk.csv", index=False)
@@ -1083,7 +1086,8 @@ def selected_provinces(config, settings):
 
 
 def run_renewables_build(
-    config, *, settings_path=None, force=False, land_preview_only=False
+    config, *, settings_path=None, force=False, land_preview_only=False,
+    resume_complete_months=False,
 ):
     """Build reusable wind/solar evidence and annual TEMOA inputs for selected grids.
 
@@ -1100,6 +1104,9 @@ def run_renewables_build(
     land_preview_only : bool
         Build land-eligibility evidence/previews without the complete annual
         resource and parameter bundle.
+    resume_complete_months : bool
+        Require all monthly profiles to exist and pass their checksum checks
+        before resuming final exports. Never start a new monthly conversion.
 
     Returns
     -------
@@ -1136,9 +1143,12 @@ def run_renewables_build(
         raise RuntimeError(
             'Install renewable dependencies with pip install -e ".[renewables]"'
         )
-    import atlite
+    from importlib.metadata import version
 
-    if atlite.__version__ != "0.7.0":
+    if not resume_complete_months:
+        import atlite
+
+    if version("atlite") != "0.7.0":
         raise ValueError("Review ERA5 adapter before upgrading Atlite 0.7.0.")
     root = find_project_root()
     settings_path = (
@@ -1248,20 +1258,47 @@ def run_renewables_build(
             f"Renewables: ERA5 hashing completed in {perf_counter() - step:.1f}s",
             flush=True,
         )
-        source_hash = identity(
-            {
-                "sources": identities,
-                "basemap": basemap_digest,
-                "geometry": geometry_identity,
-                "raw": raw_identity,
-            }
-        )
+        run_identity = {
+            "sources": identities,
+            "basemap": basemap_digest,
+            "geometry": geometry_identity,
+            "raw": raw_identity,
+        }
+        source_hash = identity(run_identity)
         output = renewable_run_directory(
             root / settings["output_dir"] / config.build_id / key, source_hash
         )
+        # The preceding adapter differs only in its schema lookup/finalization.
+        # Recover incomplete runs with exactly the same physical and source
+        # identities before computing any new monthly profiles.
+        previous_output = None
+        if resume_complete_months and not output.exists():
+            previous_sources = dict(
+                identities,
+                stage="ac078c5fe0c400a29703d3527cff136867400d0e115e5633df1a71bb8cae7348",
+            )
+            previous_hash = identity({**run_identity, "sources": previous_sources})
+            previous = renewable_run_directory(output.parent, previous_hash)
+            if previous.is_dir() and not (previous / "manifest.json").exists():
+                previous_output = previous
+        if resume_complete_months:
+            resume_directory = previous_output or output
+            for month in range(1, 13):
+                dest = resume_directory / f"month_{month:02d}.nc"
+                record = dest.with_suffix(".json")
+                if not dest.is_file() or not record.is_file():
+                    raise FileNotFoundError(
+                        f"Resume requires twelve completed monthly profiles; missing {dest} or its checksum."
+                    )
+                if json.loads(record.read_text())["sha256"] != sha256(dest):
+                    raise ValueError(f"Monthly CF cache checksum mismatch: {dest}")
+            if previous_output is not None:
+                previous_output.rename(output)
+                print(f"Renewables: resuming compatible unfinished run {previous_output.name}.", flush=True)
+            print("Renewables: all twelve monthly profiles verified; resuming exports.", flush=True)
         run_id = output.name
         output.mkdir(parents=True, exist_ok=True)
-        if not land_preview_only:
+        if not land_preview_only and not resume_complete_months:
             from geocanoe.preprocessing.renewables_preview import (
                 build_raw_weather_preview,
             )
@@ -1293,7 +1330,7 @@ def run_renewables_build(
         land_weights = None
         resource_assignment = None
         assignment_written = False
-        if wind_mode(settings) == "resource_assigned" and not land_preview_only:
+        if wind_mode(settings) == "resource_assigned" and not land_preview_only and not resume_complete_months:
             from geocanoe.preprocessing.wind_assignment import annual_assignment
 
             def weather_month(month):
@@ -1319,6 +1356,8 @@ def run_renewables_build(
                     raise ValueError("Monthly CF cache checksum mismatch.")
                 monthly.append(dest)
                 continue
+            if resume_complete_months:
+                raise FileNotFoundError(f"Monthly profile disappeared during resume: {dest}")
             print(
                 f"Renewables: preparing and converting month {month:02d} ({len(regions)} regions).",
                 flush=True,
@@ -1413,9 +1452,7 @@ def run_renewables_build(
             output / "temoa_inputs",
         )
         resource_summary(annual, crosswalk, tables, settings, output)
-        validation = validate_temoa_tables(
-            tables, root.parent / "temoa/temoa/db_schema/temoa_schema_v4.sql"
-        )
+        validation = validate_temoa_tables(tables)
         manifest(output / "temoa_inputs/schema_validation.json", validation)
         manifest(
             output / "manifest.json",
@@ -1481,6 +1518,11 @@ if __name__ == "__main__":
         type=Path,
         help="Refresh parameter exports from an existing verified CF run",
     )
+    parser.add_argument(
+        "--resume-complete-months",
+        action="store_true",
+        help="Resume final exports only when all twelve compatible monthly profiles are cached.",
+    )
     args = parser.parse_args()
     if args.refresh_output:
         refresh_parameter_exports(args.refresh_output, args.settings)
@@ -1490,6 +1532,7 @@ if __name__ == "__main__":
             settings_path=args.settings,
             force=True,
             land_preview_only=args.land_preview_only,
+            resume_complete_months=args.resume_complete_months,
         )
     else:
         parser.error("Specify --config or --refresh-output")

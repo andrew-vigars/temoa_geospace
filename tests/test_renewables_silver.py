@@ -109,8 +109,7 @@ def test_annual_temoa_tables_have_valid_capacity_and_currency_contract(tmp_path)
         "settings_version": "1.0.0",
     }
     tables = stage.gold_tables(annual, crosswalk, costs, settings, tmp_path)
-    schema = ROOT.parent / "temoa/temoa/db_schema/temoa_schema_v4.sql"
-    result = stage.validate_temoa_tables(tables, schema)
+    result = stage.validate_temoa_tables(tables)
     assert result["foreign_key_violations"] == 0
     assert result["table_counts"]["limit_annual_capacity_factor"] == 4
     assert {r["c2a"] for r in tables["capacity_to_activity"]} == {8760.0}

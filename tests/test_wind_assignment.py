@@ -135,9 +135,7 @@ def test_spatial_cf_mixture_and_gold_costs_share_capacity_weights(
     tables = stage.gold_tables(
         annual, crosswalk, costs, exported, tmp_path / "temoa_inputs"
     )
-    stage.validate_temoa_tables(
-        tables, ROOT.parent / "temoa/temoa/db_schema/temoa_schema_v4.sql"
-    )
+    stage.validate_temoa_tables(tables)
     from geocanoe.schema.renewables import apply_bundle
 
     encoded = {

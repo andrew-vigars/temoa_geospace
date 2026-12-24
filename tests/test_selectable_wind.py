@@ -176,9 +176,7 @@ def test_shared_wind_gold_bounds_and_schema(tmp_path):
     assert {
         r["tech_or_group"]: r["factor"] for r in tables["limit_annual_capacity_factor"]
     }["WIND_GEN_T3"] == 0.5
-    stage.validate_temoa_tables(
-        tables, ROOT.parent / "temoa/temoa/db_schema/temoa_schema_v4.sql"
-    )
+    stage.validate_temoa_tables(tables)
     encoded = {
         name: pd.DataFrame(rows).iloc[:0].copy() for name, rows in tables.items()
     }
