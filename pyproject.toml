@@ -37,7 +37,7 @@ dependencies = [
     "tqdm==4.68.3",
     "tomlkit==0.15.1",
     "gurobipy==12.0.3",
-    "temoa @ git+https://github.com/andrew-vigars/temoa.git@29f98f9f67f4645ff35f6a176933d86b2963e485",
+    "temoa @ git+https://github.com/andrew-vigars/temoa.git@c815003ecfb91e25f74a3681d61453c5c07d5962",
 ]
 
 [project.urls]

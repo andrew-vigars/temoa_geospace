@@ -298,6 +298,9 @@ def check_gold_dependencies(app):
 def check_temoa_dependencies(panel):
     def widget(path):
         return panel.field_widgets[path][0]
+    assert widget('solver.name').instate(['readonly'])
+    assert tuple(widget('solver.name')['values']) == ('gurobi', 'appsi_highs', 'cbc', 'cplex', 'glpk')
+    assert panel.fields['solver.name'][0].get() == 'gurobi'
     assert widget('MGA.iteration_limit').instate(['disabled'])
     panel.fields['scenario_mode'][0].set('mga')
     assert widget('MGA.iteration_limit').instate(['!disabled'])
@@ -323,7 +326,9 @@ def check_temoa_dependencies(panel):
     assert panel.fields['plot_commodity_network'][0].get() is True
     panel.fields['plot_commodity_network'][0].set(False)
     panel.fields['save_duals'][0].set(True)
-    panel.fields['solver.name'][0].set('appsi_highs')
+    widget('solver.name').current(1)
+    assert panel.settings()['solver']['name'] == 'appsi_highs'
+    assert panel.fields['solver.options'][0].get() == '{}'
     assert widget('save_duals').instate(['disabled'])
     assert panel.settings()['save_duals'] is False
     panel.fields['solver.name'][0].set('gurobi')
@@ -332,6 +337,7 @@ def check_temoa_dependencies(panel):
     panel.fields['save_duals'][0].set(False)
     panel.set_busy(True)
     panel.set_busy(False)
+    assert widget('solver.name').instate(['readonly', '!disabled'])
     assert widget('scenario_mode').instate(['!disabled'])
     assert widget('MGA.iteration_limit').instate(['disabled'])
 

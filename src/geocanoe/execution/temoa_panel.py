@@ -110,7 +110,7 @@ class TemoaPanel(ttk.Frame):
                         text = value if kind == 'string' else tomlkit.item(value).as_string()
                     variable = tk.StringVar(value=text)
                     options = self.choices(path)
-                    state = 'normal' if path == 'solver.name' or not options else 'readonly'
+                    state = 'readonly' if options else 'normal'
                     widget = (ttk.Combobox(container, textvariable=variable, values=options, state=state)
                               if options else ttk.Entry(container, textvariable=variable))
                 widget.grid(row=row, column=1, sticky='ew', pady=2)

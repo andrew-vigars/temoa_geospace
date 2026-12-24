@@ -38,7 +38,7 @@ def test_pyproject_owns_runtime_and_development_dependencies() -> None:
     assert "dynamic" not in project
     assert any(
         dependency.startswith(
-            "temoa @ git+https://github.com/andrew-vigars/temoa.git@29f98f9"
+            "temoa @ git+https://github.com/andrew-vigars/temoa.git@c815003"
         )
         for dependency in project["dependencies"]
     )
