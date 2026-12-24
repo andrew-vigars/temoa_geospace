@@ -57,6 +57,7 @@ from time import perf_counter
 from types import ModuleType
 from typing import Mapping, Sequence, TypedDict
 
+from geocanoe.execution.bronze_cache import BronzeCacheSession, capture_cache, load_bronze_lock
 from geocanoe.paths import find_project_root
 
 # =============================================================================
@@ -408,6 +409,7 @@ def run_bronze_workflow(
     options: BronzeStageOptions,
     *,
     continue_on_failure: bool = False,
+    cache_session: BronzeCacheSession | None = None,
 ) -> list[WorkflowHistoryRecord]:
     """Run the requested bronze acquisition stages and report their timing.
 
@@ -440,9 +442,12 @@ def run_bronze_workflow(
         If one or more stages failed and ``continue_on_failure`` is true.
     """
 
-    stage_modules = import_stage_modules(
-        {name: STAGE_MODULE_NAMES[name] for name in stages}
-    )
+    cache_only = cache_session is not None and cache_session.policy == "cache-only"
+    stage_modules = {}
+    if not cache_only:
+        stage_modules = import_stage_modules(
+            {name: STAGE_MODULE_NAMES[name] for name in stages}
+        )
 
     print_header("Geospatial-CANOE bronze build")
 
@@ -454,7 +459,12 @@ def run_bronze_workflow(
         start = perf_counter()
 
         try:
-            execute_bronze_stage(stage_name, stage_modules[stage_name], options)
+            if cache_session is not None:
+                cache_session.prepare(stage_name)
+            if not cache_only:
+                execute_bronze_stage(stage_name, stage_modules[stage_name], options)
+                if cache_session is not None:
+                    cache_session.finish(stage_name)
         except Exception as exc:
             elapsed = perf_counter() - start
             history.append(
@@ -521,6 +531,27 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "Attempt every requested stage after a failure, then raise one "
             "error summarizing all failures."
         ),
+    )
+    parser.add_argument(
+        "--lock",
+        type=Path,
+        help="Version lock for cache-backed Bronze stages.",
+    )
+    parser.add_argument(
+        "--source-policy",
+        choices=("prefer-cache", "cache-only", "refresh"),
+        default="prefer-cache",
+        help="Use locked cache first, require it, or bypass it and refresh acquisition.",
+    )
+    parser.add_argument(
+        "--cache-root",
+        type=Path,
+        help="Versioned cache root; defaults to data_files/cache/bronze.",
+    )
+    parser.add_argument(
+        "--import-legacy",
+        action="store_true",
+        help="With --lock, copy snapshots from data_files/raw/cache into the versioned cache.",
     )
     parser.add_argument(
         "--raw-basemap-dir",
@@ -611,6 +642,36 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     args = parse_args(argv)
     stages = validate_requested_stages(args.stages or BRONZE_STAGE_ORDER)
+    cache_root = args.cache_root
+    if cache_root is not None and not cache_root.is_absolute():
+        cache_root = PROJECT_ROOT / cache_root
+
+    if args.import_legacy:
+        if args.lock is None:
+            raise SystemExit("--import-legacy requires --lock")
+        entries = load_bronze_lock(
+            args.lock, project_root=PROJECT_ROOT, requested_stages=stages, cache_root=cache_root
+        )
+        imported = 0
+        failures: list[str] = []
+        for entry in entries.values():
+            if args.stages is None and not entry.legacy_path.is_dir():
+                print(f"[Skip] {entry.stage}: no legacy snapshot")
+                continue
+            try:
+                capture_cache(entry, entry.legacy_path, allow_cached_superset=True)
+            except (OSError, ValueError) as exc:
+                if not args.continue_on_failure:
+                    raise SystemExit(str(exc)) from exc
+                failures.append(f"{entry.stage}: {exc}")
+            else:
+                imported += 1
+        print(f"Legacy Bronze snapshots imported or verified: {imported}")
+        if failures:
+            raise SystemExit("Legacy Bronze import failures:\n  - " + "\n  - ".join(failures))
+        if not imported:
+            raise SystemExit("No legacy Bronze snapshots found")
+        return
 
     print_header("Geospatial-CANOE bronze build")
     print(f"Project root: {PROJECT_ROOT}")
@@ -619,7 +680,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     print(f"Stages:       {', '.join(stages)}")
 
     options = BronzeStageOptions(
-        overwrite=args.overwrite,
+        overwrite=args.overwrite or (args.lock is not None and args.source_policy == "refresh"),
         raw_basemap_dir=args.raw_basemap_dir,
         raw_residential_dir=args.raw_residential_dir,
         raw_gasoline_demand_dir=args.raw_gasoline_demand_dir,
@@ -637,10 +698,22 @@ def main(argv: Sequence[str] | None = None) -> None:
         era5_download=args.era5_download,
         era5_max_new_requests=args.era5_max_new_requests,
     )
+    cache_session = None
+    if args.lock is not None:
+        cache_session = BronzeCacheSession(
+            entries=load_bronze_lock(
+                args.lock,
+                project_root=PROJECT_ROOT,
+                requested_stages=stages,
+                cache_root=cache_root,
+            ),
+            policy=args.source_policy,
+        )
     run_bronze_workflow(
         stages,
         options,
         continue_on_failure=args.continue_on_failure,
+        cache_session=cache_session,
     )
 
 

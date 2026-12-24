@@ -1,0 +1,70 @@
+# Versions label local snapshots. For mixed or rolling sources, the year
+# describes the edition or capture, rather than every file in the snapshot.
+
+[stages.gem_pipelines]
+version = "2026.0.0"
+raw_path = "data_files/raw/existing_natural_gas_pipelines"
+
+[stages.land_cover]
+version = "2020.0.0"
+raw_path = "data_files/raw/geography/land_cover"
+
+[stages.protected_areas]
+version = "2025.0.0"
+raw_path = "data_files/raw/geography/protected_areas"
+
+[stages.wind_turbines]
+version = "2026.0.0"
+raw_path = "data_files/raw/geography/wind_turbines"
+
+[stages.solar_facilities]
+version = "2024.0.0"
+raw_path = "data_files/raw/geography/solar_facilities"
+
+[stages.basemaps]
+version = "2021.0.0"
+raw_path = "data_files/raw/basemaps"
+
+[stages.residential]
+version = "2021.0.0"
+raw_path = "data_files/raw/residential"
+
+[stages.gasoline_demand]
+version = "2026.0.0"
+raw_path = "data_files/raw/gasoline_demand"
+
+[stages.fuel_supply]
+version = "2025.0.0"
+raw_path = "data_files/raw/fuel_supply"
+
+[stages.aboriginal_lands]
+version = "2026.0.0"
+raw_path = "data_files/raw/aboriginal_lands"
+
+[stages.nrn]
+version = "2024.0.0"
+raw_path = "data_files/raw/nrn"
+
+[stages.nhn]
+version = "2024.0.0"
+raw_path = "data_files/raw/nhn"
+
+[stages.emissions]
+version = "2024.0.0"
+raw_path = "data_files/raw/emissions"
+
+[stages.co2_storage]
+version = "2026.0.0"
+raw_path = "data_files/raw/canco2_storage"
+
+[stages.era5_renewables]
+version = "2018.0.0"
+raw_path = "data_files/raw/era5"
+
+[stages.atb]
+version = "2025.0.0"
+raw_path = "data_files/raw/atb"
+
+[stages.economics]
+version = "2026.0.0"
+raw_path = "data_files/raw/economics"

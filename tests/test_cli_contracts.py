@@ -65,6 +65,10 @@ def test_bronze_parser_preserves_stage_and_path_options() -> None:
             "raw-nhn",
             "--co2-source-repo",
             "canco2",
+            "--lock",
+            "registry/bronze.lock.toml",
+            "--source-policy",
+            "cache-only",
         ]
     )
 
@@ -72,6 +76,8 @@ def test_bronze_parser_preserves_stage_and_path_options() -> None:
     assert args.overwrite is True
     assert args.raw_nhn_dir == Path("raw-nhn")
     assert args.co2_source_repo == Path("canco2")
+    assert args.lock == Path("registry/bronze.lock.toml")
+    assert args.source_policy == "cache-only"
 
 
 def test_silver_parser_defaults_to_committed_sample_profile() -> None:

@@ -47,6 +47,8 @@ config/temoav4/experiments/*
 # -----------------------
 # Downloaded raw datasets remain local; keep the manually supplied pipeline source.
 data_files/raw/*
+# Locally managed Bronze releases and their payloads.
+/data_files/cache/bronze/
 !data_files/raw/existing_natural_gas_pipelines/
 data_files/raw/existing_natural_gas_pipelines/*
 !data_files/raw/existing_natural_gas_pipelines/gem/
