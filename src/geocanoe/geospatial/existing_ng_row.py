@@ -190,6 +190,32 @@ def map_row_connections(regions: gpd.GeoDataFrame, graph: pd.DataFrame, parts: g
     return edges, pd.DataFrame(lineage, columns=["edge_region", "ProjectID", "part_id"]), presence, hits
 
 
+def _plot_row_presence(
+    regions: gpd.GeoDataFrame, presence: pd.DataFrame, path: Path, *, basemap: str
+) -> None:
+    """Plot cell presence from the same flags exported in region_row_presence.csv."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
+    from matplotlib.patches import Patch
+
+    cells = regions.to_crs(3347)
+    present = cells.region.isin(presence.loc[presence.has_ng_row, "region"])
+    colors = ("#e5e9ed", "#007773")
+    figure = Figure(figsize=(10, 8), layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    for mask, color in ((~present, colors[0]), (present, colors[1])):
+        if mask.any():
+            cells.loc[mask].plot(ax=axis, color=color, edgecolor="#64717d", linewidth=0.2)
+    axis.legend(handles=[
+        Patch(facecolor=colors[1], label=f"Pipeline ROW evidence ({present.sum():,} cells)"),
+        Patch(facecolor=colors[0], label=f"No qualifying evidence ({(~present).sum():,} cells)"),
+    ], loc="lower left")
+    axis.set_title(f"Existing natural gas ROW evidence by grid cell\n{basemap}")
+    axis.set_axis_off()
+    figure.savefig(path, dpi=200, bbox_inches="tight")
+
+
 def build_row_graphs(config) -> dict:
     """Write resolution-matched ROW products for every configured Silver graph.
 
@@ -201,8 +227,9 @@ def build_row_graphs(config) -> dict:
     ``FileNotFoundError`` and incompatible evidence raises ``ValueError``.
 
     Each basemap directory receives edge flags, project lineage, cell presence,
-    part overlays, centroid-link geometry and a provenance manifest. Existing
-    outputs are written again on rebuild; the candidate graph is not extended.
+    part overlays, centroid-link geometry, a cell presence PNG and a provenance
+    manifest. Existing outputs are written again on rebuild; the candidate
+    graph is not extended.
     """
     if not config.existing_ng_row.enabled:
         return {}
@@ -238,10 +265,14 @@ def build_row_graphs(config) -> dict:
         enabled = edges.loc[edges.has_ng_row_connection].copy()
         centers = regions.set_index("region").geometry.centroid
         gpd.GeoDataFrame(enabled, geometry=[LineString([centers[r.region_from], centers[r.region_to]]) for r in enabled.itertuples()], crs=regions.crs).to_file(out / "row_edges.gpkg", layer="row_edges", driver="GPKG")
+        plot_path = out / "region_row_presence.png"
+        _plot_row_presence(regions, presence, plot_path, basemap=stem)
         _manifest(out / "manifest.json", {**source_manifest, "method": METHOD, "boundary_predicate": "intersects",
             "graph_sha256": sha256(graph_path), "basemap_sha256": sha256(basemap),
+            "row_presence_plot": {"file": plot_path.name, "sha256": sha256(plot_path)},
             "row_edges_sha256": sha256(out / "row_edge_connections.csv"), "catalog_manifest_sha256": sha256(catalog / "manifest.json")})
-        outputs[stem] = {"directed_edges": len(edges), "row_directed_edges": int(edges.has_ng_row_connection.sum())}
+        outputs[stem] = {"directed_edges": len(edges), "row_directed_edges": int(edges.has_ng_row_connection.sum()),
+            "row_presence_plot": str(plot_path)}
     if not outputs:
         raise FileNotFoundError("No graphs available for ROW mapping")
     return outputs

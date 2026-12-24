@@ -216,6 +216,29 @@ def test_manual_bronze_import_idempotent_and_conflicts_fail(tmp_path, monkeypatc
     quality = pd.read_csv(folder / "pipeline_quality.csv").set_index("ProjectID")
     assert not quality.loc["P2", "has_geometry"] and not quality.loc["P2", "eligible"]
     assert pd.read_csv(folder / "pipeline_projects.csv").RouteAccuracy.eq("very high (within meters)").all()
+
+    from geocanoe.geospatial import adjacency
+    basemap = boundary.parent / "test_grid.gpkg"
+    regions = gpd.GeoDataFrame(
+        {"region": ["R0", "R1", "R2"]},
+        geometry=[box(west, 44, west + 1, 46) for west in (-80.5, -79.5, -78.5)],
+        crs=4326,
+    ).to_crs(3347)
+    regions.to_file(basemap, layer="regions", driver="GPKG")
+    graph_path = boundary.parent.parent / "graph" / "test_grid_graph_edges.csv"
+    graph_path.parent.mkdir()
+    graph().to_csv(graph_path, index=False)
+    monkeypatch.setattr(adjacency, "find_basemap_files", lambda *_: [basemap])
+
+    result = existing_ng_row.build_row_graphs(config)["test_grid"]
+    plot = folder.parent / "test_grid" / "region_row_presence.png"
+    assert result["row_presence_plot"] == str(plot)
+    assert plot.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    plot_manifest = json.loads((plot.parent / "manifest.json").read_text())["row_presence_plot"]
+    assert plot_manifest == {"file": plot.name, "sha256": sha256(plot)}
+    presence = pd.read_csv(plot.with_suffix(".csv"))
+    assert presence.has_ng_row.tolist() == [True, True, False]
+
     (destination / "NOTICE.txt").write_text("Conflicting notice")
     with pytest.raises(ValueError, match="Conflicting"):
         acquire_gem_pipelines(source, destination)
