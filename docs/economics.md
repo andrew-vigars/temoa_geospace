@@ -64,9 +64,10 @@ validates CAD/2020 and passes values through unchanged, rejecting attempts to
 relabel them with another currency/year. Do not apply the original USD year's
 conversion again. Embedded factors have not been independently reconciled.
 The Python engineering model now retains native 2009 USD pipeline components and
-2019 CAD compressor costs. Its default `workbook_reproduction` policy explicitly
-reproduces the workbook's FX and index factors; optional `shared_policy` applies
-the common converter instead. Prepared CSVs are already CAD2020, so Silver and
+2019 CAD compressor costs. Its default `shared_policy` applies the same converter
+as the CO₂ engineering study. The separate `h2_pipeline_workbook.toml` profile
+preserves the workbook's FX and index factors for validation.
+Prepared CSVs are already CAD2020, so Silver and
 Gold do not convert them again. See the [engineering model](h2-pipeline-engineering-model.md).
 
 ## Migration scope

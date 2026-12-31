@@ -62,6 +62,10 @@ data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/*
 !data_files/raw/existing_natural_gas_pipelines/gem/2026-10-1fce928e32c1/README.md
 data_files/processed/
 
+# Rebuild local H2 and CO2 tables with python -m geocanoe.costs.pipelines.prepare
+/data_files/models/cost_models/transport/prepared/
+/data_files/models/cost_models/transport/reviews/
+
 # Keep the Silver pipeline-impedance contract while ignoring generated data.
 !data_files/processed/
 data_files/processed/*

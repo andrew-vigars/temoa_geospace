@@ -1,3 +1,6 @@
 # Preserve bytes of checksum-addressed controlled model inputs across platforms.
 data_files/models/cost_models/transport/h2_pipeline.toml -text
-data_files/models/cost_models/transport/prepared/** -text
+data_files/models/cost_models/transport/h2_pipeline_workbook.toml -text
+data_files/models/cost_models/transport/co2_pipeline.toml -text
+# Preserve original SHA-256 identities for archived benchmark inputs.
+docs/benchmarks/pipeline-eos/*.toml -text whitespace=cr-at-eol

@@ -25,8 +25,9 @@ Bronze captures source bytes, metadata, acquisition manifests and checksums.
 It avoids modelling transformations. Rolling and immutable sources have
 different refresh rules, documented in the source catalogue.
 The pinned GEM pipeline package is a tracked manual source verified in place.
-Controlled H2 engineering assumptions and prepared cost tables live separately
-under `data_files/models/`; they are maintained model inputs rather than downloads.
+Git tracks the H₂ and CO₂ engineering code and assumptions. A separate
+[preparation step](../quickstart.md) generates the local CSVs and checksum
+manifests under `data_files/models/cost_models/transport/prepared/current/`.
 
 ## Silver
 

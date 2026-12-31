@@ -53,15 +53,25 @@ new release. See [ROW integration](existing-ng-row-integration.md).
 
 ## 4. Build Silver
 
-The default H2 engineering TOML and prepared cost CSVs are committed controlled
-inputs. After changing engineering assumptions, explicitly prepare new CSVs:
+On a fresh checkout, generate the H₂ and CO₂ tables before running Silver.
+Repeat after updating engineering assumptions, calculations or shared economic
+inputs. Run from the repository root with the project environment active.
 
 ```powershell
-python -m geocanoe.costs.pipelines.h2.engineering --prepare-model
+python -m geocanoe.costs.pipelines.prepare
 ```
 
-Use `--config <model.toml>` when preparing an alternate cost model. Silver
-verifies the prepared tables; it does not calculate costs from Excel.
+Git tracks the equations and TOMLs. The command writes local CSVs and
+`manifest.json` files to `data_files/models/cost_models/transport/prepared/current/`
+under `h2/` and `co2/`. Silver verifies both bundles. Preparation does not
+require Excel. For an alternate H₂ profile use `--h2-config <path>` and select
+the same TOML in Silver. Alternate filenames write under `reviews/`.
+
+Keep each manifest with its CSVs. Identical inputs preserve the existing
+timestamp. A fresh preparation can produce the same CSV hashes with a new
+timestamp. If an outdated or incomplete bundle blocks preparation, move that
+fuel's entire generated folder outside `prepared/` for review and rerun.
+Version deliberate model changes in the corresponding TOML.
 
 ```powershell
 geocanoe-build-silver --config config/build_profiles/sample_build_profile.toml

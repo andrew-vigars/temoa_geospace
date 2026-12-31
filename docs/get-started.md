@@ -41,7 +41,7 @@ GeoCANOE deliberately separates:
 | `config/renewables/*.toml` | ERA5/Atlite conversion, physical technologies, land exclusions and ATB selection |
 | `registry/model.toml` | Global Gold-model defaults |
 | `registry/scenarios/*.toml` | Scenario-specific Gold overrides |
-| `data_files/models/cost_models/transport/h2_pipeline.toml` | Controlled H2 engineering assumptions and prepared-table identity |
+| `data_files/models/cost_models/transport/` | Versioned H₂ and CO₂ assumptions and H₂ workbook validation profile |
 | generated/local Temoa TOML | Solver and execution settings |
 | `config/batch_profiles/*.toml` | Ordered collections of database/config runs |
 
@@ -56,12 +56,11 @@ for the complete contract and precedence rules.
 - Durable explanations of modelling choices belong under `docs/model-runs/`
   or the relevant Data Guide page.
 
-Two maintained input families are deliberately tracked: the pinned GEM pipeline
-source package under `data_files/raw/existing_natural_gas_pipelines/`, and the
-H2 engineering TOML and prepared CSVs under `data_files/models/cost_models/`.
-Bronze verifies GEM in place; explicit H2 preparation creates the tables that
-Silver verifies. See [ROW integration](existing-ng-row-integration.md) and the
-[engineering model](h2-pipeline-engineering-model.md).
+Git tracks the pinned GEM package under `data_files/raw/existing_natural_gas_pipelines/`
+and the engineering code and TOMLs. Bronze verifies GEM in place.
+Before the first Silver pipeline build, run `python -m geocanoe.costs.pipelines.prepare`
+to generate both local datasets and their checksum manifests. See the
+[quickstart](quickstart.md) and the H₂ [engineering model](h2-pipeline-engineering-model.md).
 
 Do not commit large generated products merely to explain a result. Record the
 configuration, immutable manifest identity, finding and resulting decision in a

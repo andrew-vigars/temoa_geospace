@@ -25,12 +25,17 @@ each needs an owner and a citation. Processing logic is in [Part A](../data-proc
   **[cite-data]**
 - **How to update:** replace the file, rerun province assignment (`geocanoe-build-silver`), and rebuild Gold. Add the file to the source registry once its origin is documented.
 
-## H2 pipeline engineering assumptions and reference workbook
+## Pipeline engineering assumptions and H₂ reference workbook
 
-- **What:** Python equations and TOML assumptions for capacity, pipeline component CAPEX, compression and OPEX; the original workbook is retained as a numerical reference.
-- **Role:** fitted to produce the economies-of-scale curve and OPEX slopes applied to all four pipeline technologies.
-- **Provenance:** Transition Accelerator's 2021 pipeline and compression briefs, with Ziqi Wei's thesis as a secondary implementation reference. See [equations, source discrepancies and verification](../../h2-pipeline-engineering-model.md).
-- **How to update:** version the engineering TOML and verify its baseline against the pinned workbook, explicitly prepare the fixed CSV dataset under `data_files/models/cost_models`, then rerun `C1`, `C2` and Gold. Source corrections and economic-policy changes must be named explicitly rather than silently changing the reproduction profile. Commodity-specific models for CO₂, methanol and gasoline remain future work.
+- **Tracked inputs** include the Python equations, `h2_pipeline.toml`,
+  `co2_pipeline.toml` and the separate H₂ workbook validation profile.
+- **Sources** include the [Transition Accelerator briefs](../../h2-pipeline-engineering-model.md)
+  and [McCoy and Rubin](../../co2-pipeline-engineering-model.md).
+- **Local generation** uses `python -m geocanoe.costs.pipelines.prepare` from
+  the repository root. Run this before the first Silver build and after
+  versioning changed assumptions. Silver verifies the ignored tables and
+  manifests under `data_files/models/cost_models/transport/prepared/current/`.
+  Keep alternate generated runs under `reviews/` local as well.
 
 ## Gasoline supply-anchor registry
 

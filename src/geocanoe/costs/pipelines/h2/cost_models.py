@@ -1139,7 +1139,16 @@ def build_h2_eos_template(
     segment_count: int = DEFAULT_EOS_SEGMENT_COUNT,
     spacing: str = DEFAULT_EOS_SPACING,
 ) -> pd.DataFrame:
-    """Build a topology-free H2 pipeline ``cost_invest_eos`` CAPEX template.
+    """Compatibility entry point for the H2 cost workflow."""
+    return build_pipeline_eos_template(selected_models, segment_count, spacing)
+
+
+def build_pipeline_eos_template(
+    selected_models: pd.DataFrame,
+    segment_count: int = DEFAULT_EOS_SEGMENT_COUNT,
+    spacing: str = DEFAULT_EOS_SPACING,
+) -> pd.DataFrame:
+    """Build a topology-free pipeline ``cost_invest_eos`` CAPEX template.
 
     The selected CAPEX power model is converted into contiguous piecewise-linear
     capacity-cost intervals suitable for downstream TEMOA schema construction. The

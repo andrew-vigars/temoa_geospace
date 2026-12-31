@@ -186,7 +186,7 @@ Geospatial-CANOE/
 │   │   ├── nrn/
 │   │   ├── protected_areas/
 │   │   └── residential/              Census DA boundaries and population table
-│   ├── models/                    Controlled engineering TOML, prepared CSVs and reference workbooks
+│   ├── models/                    Engineering TOMLs, local generated tables and reference workbooks
 │   │   └── cost_models/
 │   ├── processed/                 Durable workflow checkpoints
 │   │   ├── basemaps/
@@ -1079,10 +1079,12 @@ contains several releases. Running acquisition again updates the selection.
 
 ## Workflow
 
-The preferred preprocessing entry point is the silver-layer orchestrator. The
-committed sample profile makes this command resolvable in a clean checkout:
+On a fresh checkout, generate both pipeline datasets before running Silver.
+Use the project environment from the repository root. The sample build also
+requires its Bronze sources.
 
 ```bash
+python -m geocanoe.costs.pipelines.prepare
 geocanoe-build-silver \
     --config config/build_profiles/sample_build_profile.toml
 ```
@@ -1462,14 +1464,11 @@ tracked source package; Silver catalogs eligible source parts and flags existing
 graph corridors where the same continuous part occupies both cells and crosses
 their shared boundary. It adds no transport edges or existing capacity.
 
-H2 engineering assumptions live in
-`data_files/models/cost_models/transport/h2_pipeline.toml`. Its prepared CSVs are
-tracked controlled inputs. After changing assumptions, explicitly prepare a new
-dataset before running Silver:
-
-```powershell
-python -m geocanoe.costs.pipelines.h2.engineering --prepare-model
-```
+Git tracks `h2_pipeline.toml`, `co2_pipeline.toml` and the workbook validation
+profile under `data_files/models/cost_models/transport/`. The generated CSVs
+and manifests under `prepared/current/{h2,co2}/` stay local. Repeat preparation
+after engineering or economic input changes. See the [quickstart](docs/quickstart.md)
+for alternate profiles and recovery of stale bundles.
 
 Silver verifies the fixed observations and fits greenfield and no-ROW cost curves
 independently. Excel remains a pinned numerical reference and is not needed for

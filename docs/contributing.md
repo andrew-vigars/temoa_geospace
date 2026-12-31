@@ -5,9 +5,11 @@
 Separate implementation, generated artifacts and documentation decisions into
 coherent commits. Do not commit raw downloads, processed model databases or
 solver outputs unless a project policy explicitly requires a small fixture.
-The pinned GEM pipeline source package and prepared H2 engineering tables are
-explicitly tracked controlled inputs. Preserve their manifests, attribution and
-checksum-addressed bytes; see [ROW integration](existing-ng-row-integration.md).
+Preserve the tracked GEM source package, its attribution and its checksums.
+Commit pipeline equations, TOML assumptions, source observations and tests.
+Keep generated CSVs and manifests under `transport/prepared/` and
+`transport/reviews/` local. Follow the [preparation steps](quickstart.md)
+before running Silver on a new checkout.
 
 ## Update documentation with the model
 

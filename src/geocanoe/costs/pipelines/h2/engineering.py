@@ -1,7 +1,7 @@
 """Component-level H2 transmission costs, independent of Excel at runtime.
 
-The pinned TOML reproduces the *calculation cells* of the controlled workbook,
-including documented discrepancies with its prose and primary sources. Native
+Production follows the Transition Accelerator transmission examples. The
+separate validation profile preserves the cached Excel calculations. Native
 2009 USD pipeline costs and 2019 CAD compressor costs remain separately auditable.
 No capital recovery factor is applied: financing belongs to TEMOA.
 """
@@ -18,6 +18,7 @@ import tomllib
 import pandas as pd
 
 from geocanoe.paths import find_project_root
+from geocanoe.costs.pipelines import prepared
 
 
 def default_config_path(root: Path | None = None) -> Path:
@@ -26,6 +27,11 @@ def default_config_path(root: Path | None = None) -> Path:
     Return a ``Path`` only; the file is not opened or checked for existence.
     """
     return (root or find_project_root()) / "data_files/models/cost_models/transport/h2_pipeline.toml"
+
+
+def workbook_config_path() -> Path:
+    """Pinned Excel reproduction profile, independent of the Silver default."""
+    return default_config_path().with_name("h2_pipeline_workbook.toml")
 
 
 def load_config(path: Path | None = None) -> dict:
@@ -91,16 +97,18 @@ def load_config(path: Path | None = None) -> dict:
                 "discharge_pressure_bar",
                 "maximum_stage_ratio",
                 "motor_efficiency",
-                "maximum_isentropic_efficiency",
+                *(("isentropic_efficiency", "maximum_unit_kw") if "isentropic_efficiency" in c
+                  else ("maximum_isentropic_efficiency",)),
                 "cost_coefficient_cad2019",
                 "cost_exponent",
                 "installation_factor",
             ),
         ),
-        (e, ("usd_per_cad", "gdp_2009", "gdp_2019", "gdp_2020")),
+        (e, ("usd_per_cad", "gdp_2009", "gdp_2019", "gdp_2020")
+         if e["method"] == "workbook_reproduction" else ()),
     ):
         for key in keys:
-            value = table[key]
+            value = table.get(key)
             if (
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
@@ -125,6 +133,12 @@ def load_config(path: Path | None = None) -> dict:
         or c["maximum_stage_ratio"] <= 1
     ):
         raise ValueError("Compressor pressure and stage ratios must exceed 1")
+    if config["normalization"].get("length_basis", "hydraulic") not in {"physical", "hydraulic"}:
+        raise ValueError("Unknown cost length basis")
+    if ("maximum_unit_kw" in c or "isentropic_efficiency" in c) and (
+        "isentropic_efficiency" not in c or c.get("maximum_unit_kw") != 16000
+    ):
+        raise ValueError("Transition Accelerator transmission units require a 16000 kW limit")
     if c["heat_capacity_ratio"] <= 1:
         raise ValueError("Compressor heat capacity ratio must exceed 1")
     if c["maintenance_basis"] not in {"installed_cost", "total_capital_investment"}:
@@ -167,19 +181,43 @@ def load_config(path: Path | None = None) -> dict:
     return config
 
 
+def _shared_basis() -> dict:
+    """Bind native pipeline and compressor costs to the controlled economic sources."""
+    from geocanoe.costs.economics import conversion_basis
+
+    sources = {"pipe": conversion_basis("USD", 2009), "compressor": conversion_basis("CAD", 2019)}
+    for source in sources.values():
+        if source["target_currency"] != "CAD2020" or source["basis"]["target_scale"] != 1:
+            raise ValueError("The current pipeline output contract requires CAD2020 dollars")
+    return sources
+
+
 def _conversion_factors(config: dict) -> tuple[float, float]:
     e = config["economics"]
     if e["method"] == "workbook_reproduction":
         return e["gdp_2020"] / e["gdp_2009"] / e["usd_per_cad"], e["gdp_2020"] / e[
             "gdp_2019"
         ]
-    from geocanoe.costs.economics import conversion_basis
+    basis = _shared_basis()
+    return basis["pipe"]["multiplier"], basis["compressor"]["multiplier"]
 
-    pipe = conversion_basis("USD", 2009)
-    comp = conversion_basis("CAD", 2019)
-    if pipe["target_currency"] != "CAD2020" or comp["target_currency"] != "CAD2020":
-        raise ValueError("The current pipeline output contract requires CAD2020")
-    return pipe["multiplier"], comp["multiplier"]
+
+def compressor_units(rated_kw: float, compressor: dict) -> tuple[int, float, float]:
+    """Tables 6.5-6.6. Return unit count, final unit kW and station UC (CAD 2019).
+
+    Apply the power law to each rated motor individually. Compression stages
+    are a separate thermodynamic quantity. Legacy Excel prices one station.
+    """
+    if not math.isfinite(rated_kw) or rated_kw <= 0:
+        raise ValueError("Expected positive station power")
+    limit = compressor.get("maximum_unit_kw", rated_kw)
+    count = math.ceil(rated_kw / limit)
+    last = rated_kw - (count - 1) * limit
+    exponent = compressor["cost_exponent"]
+    cost = compressor["cost_coefficient_cad2019"] * (
+        (count - 1) * limit**exponent + last**exponent
+    )
+    return count, last, cost
 
 
 def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
@@ -202,6 +240,7 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
         / (p["flowing_temperature_k"] * p["compressibility"])
     )
     le = p["segment_length_km"] * (math.expm1(s) / s if s else 1.0)
+    distance = p["segment_length_km"] if config["normalization"].get("length_basis") == "physical" else le
     pressure_term = (
         p["inlet_pressure_kpa"] ** 2 - math.exp(s) * p["outlet_pressure_kpa"] ** 2
     )
@@ -226,6 +265,11 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
                 * p["temperature_factor"]
             )
         )
+        if p["outside_diameter_wall_factor"] == 2:
+            # Solve t = P * OD / (2 S F E T) and OD = ID + 2t simultaneously.
+            if 2 * wall >= d_mm:
+                raise ValueError("Invalid pressure for pipe wall sizing")
+            wall /= 1 - 2 * wall / d_mm
         outside_mm = d_mm + p["outside_diameter_wall_factor"] * wall
         flow = (
             p["flow_coefficient"]
@@ -272,8 +316,7 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
         )
         direct_labor = pipe_hours * p["labor_rate_cad2019_per_hour"]
         pipe_labor = direct_labor * (1 + p["indirect_labor_fraction"])
-        # Workbook normalizes segment labour and compression using hydraulic Le.
-        pipe_labor_per_t_km = pipe_labor * comp_fx / annual / le
+        pipe_labor_per_t_km = pipe_labor * comp_fx / annual / distance
         pipe_fixed = opex_tci * sum(
             p[k]
             for k in (
@@ -284,11 +327,13 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
             )
         )
         molar = daily / (c["molar_mass_kg_per_mol"] * 86400)
-        efficiency = min(
-            c["maximum_isentropic_efficiency"],
-            c["efficiency_log_coefficient"] * math.log10(molar)
-            + c["efficiency_intercept"],
-        )
+        if "isentropic_efficiency" in c:
+            efficiency = c["isentropic_efficiency"]
+        else:
+            efficiency = min(
+                c["maximum_isentropic_efficiency"],
+                c["efficiency_log_coefficient"] * math.log10(molar) + c["efficiency_intercept"],
+            )
         if not 0 < efficiency <= 1:
             raise ValueError("Calculated compressor efficiency must lie in (0, 1]")
         k = c["heat_capacity_ratio"]
@@ -306,10 +351,10 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
         )
         rated = shaft / c["motor_efficiency"]
         intensity = rated * 24 / daily
-        uninstalled = c["cost_coefficient_cad2019"] * rated ** c["cost_exponent"]
+        units, last_kw, uninstalled = compressor_units(rated, c)
         comp_installed = uninstalled * c["installation_factor"]
         comp_tci = comp_installed * (1 + c["indirect_capex_fraction"])
-        comp_per_km = comp_tci / le
+        comp_per_km = comp_tci / distance
         maintenance_base = (
             comp_tci
             if c["maintenance_basis"] == "total_capital_investment"
@@ -326,7 +371,7 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
                 )
             )
             + maintenance_base * c["maintenance_fraction"]
-        ) / le
+        ) / distance
         comp_hours = (
             c["annual_labor_hours"]
             * (daily / p["labor_capacity_kg_per_day"]) ** p["labor_exponent"]
@@ -345,6 +390,7 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
                 "flow_sm3_per_day": flow,
                 "capacity_kg_per_day": daily,
                 "equivalent_length_km": le,
+                "cost_length_km": distance,
                 "material_usd2009_per_km": material,
                 "construction_labor_usd2009_per_km": labor,
                 "miscellaneous_usd2009_per_km": misc,
@@ -363,6 +409,8 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
                 "compressor_stages": stages,
                 "compressor_shaft_kw": shaft,
                 "compressor_rated_kw": rated,
+                "compressor_unit_count": units,
+                "last_unit_rated_kw": last_kw,
                 "electricity_kwh_per_kg": intensity,
                 "compressor_uninstalled_cad2019": uninstalled,
                 "compressor_installed_cad2019": comp_installed,
@@ -377,10 +425,10 @@ def calculate_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
                 "total_capex_cad2020_per_km": pipe_capex + comp_capex,
                 "total_variable_opex_cad2020_per_year_per_km": electric_2019
                 * comp_fx
-                / le,
+                / distance,
                 "total_fixed_opex_cad2020_per_year_per_km": pipe_fixed * pipe_fx
                 + comp_fixed * comp_fx
-                + (pipe_labor + comp_labor) * comp_fx / le,
+                + (pipe_labor + comp_labor) * comp_fx / distance,
                 "variant": variant,
             }
         )
@@ -417,50 +465,30 @@ def normalized_costs(config: dict, variant: str | None = None) -> pd.DataFrame:
         commodity="h2",
         currency="CAD",
         currency_year=2020,
-        source_workbook=Path(config["reference_workbook"]).name,
+        source_workbook=(Path(config["reference_workbook"]).name if config["economics"]["method"] == "workbook_reproduction" else "Transition Accelerator (2021), Python"),
         cost_model_version=f"{config['model_version']}:{variant}",
     )
 
 
 def controlled_model_dir(config_path: Path) -> Path:
-    """Derive the prepared-table directory from the assumptions file's exact bytes.
-
-    Return ``prepared/<first-16-SHA256-characters>`` beside ``config_path``.
-    Reading a missing TOML fails; the destination is not created here.
-    """
-    return config_path.parent / "prepared" / hashlib.sha256(config_path.read_bytes()).hexdigest()[:16]
+    """Resolve the named H2 dataset for a production or review profile."""
+    return prepared.current_dir(config_path, "h2")
 
 
 def prepare_controlled_tables(config_path: Path) -> Path:
-    """Explicitly materialize the controlled engineering observations before Silver.
-
-    ``config_path`` selects the assumptions TOML. Calculate component-audit and
-    normalized capacity-cost CSVs for every named variant and return their
-    checksum-addressed directory. Write deterministic UTF-8/LF CSV bytes plus
-    a manifest binding them to the complete TOML hash. Reuse identical files;
-    conflicting bytes in the same identity directory raise ``ValueError``.
-    No network source is scraped and no Excel workbook is required.
-    """
+    """Publish auditable component and normalized observations before Silver."""
     config = load_config(config_path)
-    root = controlled_model_dir(config_path)
-    root.mkdir(parents=True, exist_ok=True)
-    files = {}
+    tables = {}
     for variant in config["variants"]:
         for suffix, table in (("capacity_costs", normalized_costs(config, variant)),
                               ("components", calculate_costs(config, variant))):
             name = f"{variant}_{suffix}.csv"
-            payload = table.to_csv(index=False, lineterminator="\n").encode("utf-8")
-            path = root / name
-            if path.exists() and path.read_bytes() != payload:
-                raise ValueError(f"Conflicting fixed model CSV: {path}; version the model assumptions")
-            path.write_bytes(payload)
-            files[name] = hashlib.sha256(payload).hexdigest()
-    (root / "manifest.json").write_text(json.dumps({
-        "model_version": config["model_version"],
-        "config_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
-        "files": files,
-    }, indent=2), encoding="utf-8")
-    return root
+            tables[name] = table.to_csv(index=False, lineterminator="\n").encode()
+    return prepared.publish(
+        controlled_model_dir(config_path), config_path, tables,
+        model_version=config["model_version"],
+        shared_policy=_shared_basis() if config["economics"]["method"] == "shared_policy" else None,
+    )
 
 
 def load_controlled_tables(config_path: Path) -> tuple[dict, dict[str, pd.DataFrame]]:
@@ -477,16 +505,16 @@ def load_controlled_tables(config_path: Path) -> tuple[dict, dict[str, pd.DataFr
     root = controlled_model_dir(config_path)
     if not (root / "manifest.json").is_file():
         raise FileNotFoundError(f"Prepare fixed H2 model CSVs first: python -m geocanoe.costs.pipelines.h2.engineering --config {config_path} --prepare-model")
-    manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    if manifest["config_sha256"] != hashlib.sha256(config_path.read_bytes()).hexdigest():
-        raise ValueError("Fixed H2 model config identity mismatch")
+    manifest = prepared.verify(root, config_path)
+    if config["economics"]["method"] == "shared_policy" and manifest.get("shared_policy") != _shared_basis():
+        raise ValueError("Stale H2 economic basis. Version the assumptions and prepare the model again.")
     tables = {}
     for variant in config["variants"]:
         for suffix in ("capacity_costs", "components"):
             name = f"{variant}_{suffix}.csv"
             path = root / name
-            if hashlib.sha256(path.read_bytes()).hexdigest() != manifest["files"][name]:
-                raise ValueError(f"Fixed H2 model CSV checksum mismatch: {name}")
+            if name not in manifest["files"]:
+                raise ValueError(f"Missing controlled CSV: {name}")
             tables[name] = pd.read_csv(path)
     return config, tables
 
@@ -546,6 +574,7 @@ def verify_workbook(
 ) -> pd.DataFrame:
     """Compare independently calculated cells with pinned Excel cached results.
 
+    Use the separate workbook profile for parity. Production has distinct equations.
     Never evaluates Excel formulas. Missing caches, changed source bytes and
     numerical mismatches are errors. The workbook is opened read-only.
     """
@@ -685,7 +714,7 @@ def main() -> None:
     workbook is read-only and is not needed for ordinary prepared-table use.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=default_config_path())
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--variant")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--prepare-model", action="store_true")
@@ -696,6 +725,8 @@ def main() -> None:
         help="Also generate EOS and OPEX templates for every selected variant",
     )
     args = parser.parse_args()
+    if args.config is None:
+        args.config = workbook_config_path() if args.verify_workbook else default_config_path()
     config = load_config(args.config)
     if args.prepare_model:
         print(prepare_controlled_tables(args.config))

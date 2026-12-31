@@ -39,11 +39,11 @@ selected with `--stages`, for example `geocanoe-build-bronze --stages aboriginal
 | `atb` | `acquisition/atb.py` | Complete ATB Electricity 2025 v1.0.0 summary, preferring a compatible verified cache with official fallback | `data_files/raw/atb/2025/v1.0.0/` |
 | `economics` | `acquisition/economics.py` | Pinned StatCan GDP index and CANOE currency-exchange source snapshots | `data_files/raw/economics/` |
 
-Controlled inputs outside Bronze include the H2 engineering TOML and prepared
-CSVs under `data_files/models/cost_models/transport/` (chapter 10), its pinned
-Excel verification reference, and the legacy site table
-`data_files/old_files/sites_full.csv` (chapter 9). H2 CSV preparation is explicit;
-Silver verifies those inputs rather than reading the workbook.
+Controlled inputs outside Bronze include the H₂ and CO₂ engineering TOMLs
+under `data_files/models/cost_models/transport/` (chapter 10), the pinned H₂
+workbook reference and the legacy site table `data_files/old_files/sites_full.csv`
+(chapter 9). After checkout, run `python -m geocanoe.costs.pipelines.prepare`
+before Silver. This creates the local tables and manifests that Silver verifies.
 
 ## 3.3 Acquisition mechanics
 
