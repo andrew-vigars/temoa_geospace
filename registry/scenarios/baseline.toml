@@ -172,7 +172,7 @@ disabled_technologies = []
 #                        OPEX, and variable OPEX.
 #
 [pipeline_costs]
-impedance_scope = "all_km_dependent"
+impedance_scope = "eos_capex_only"
 
 [pipeline_costs.eos_stack_counts]
 CO2_PIPE = 1

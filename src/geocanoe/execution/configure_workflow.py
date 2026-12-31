@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime
 import json
+from itertools import combinations
 import os
 from pathlib import Path
 import queue
@@ -20,6 +21,7 @@ from typing import Any
 import tomlkit
 
 from geocanoe.config import load_geospatial_build_config, load_model_config
+from geocanoe.config.model_config import normalize_pipeline_form
 from geocanoe.execution.gold_form import recipe_from_form, validate_model_structure
 from geocanoe.paths import find_project_root
 from geocanoe.execution.gold_prompts import PROMPT_PREFIX
@@ -28,6 +30,7 @@ from geocanoe.execution.temoa_panel import TemoaPanel
 from geocanoe.execution.silver_panel import DEFAULT_UI_BUILD_PROFILE, SilverPanel
 from geocanoe.execution.desktop_branding import set_taskbar_identity, set_window_icon
 from geocanoe.execution.gold_cases import model_cases as scenario_cases
+from geocanoe.registry.pipeline_impedance import PipelinePenaltyRegistry
 
 
 def open_audit_file(path: Path) -> None:
@@ -63,7 +66,9 @@ class GoldConfigurator:
         self.template = self.read_template(recipe)
         self.variables: dict[str, tk.BooleanVar | tk.StringVar] = {}
         self.controls = []
-        self.field_widgets, self.field_labels = {}, {}
+        self.field_widgets: dict[str, tuple[ttk.Widget, str]] = {}
+        self.field_labels: dict[str, ttk.Label] = {}
+        self.matrix_choices: dict[str, list[str]] = {}
         self.model_groups: dict[str, ttk.LabelFrame] = {}
         self.messages: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.bundle: Path | None = None
@@ -162,6 +167,13 @@ class GoldConfigurator:
         self.field(p, 'disabled', 'Disabled transport technologies (comma-separated)')
         p = section('[pipeline_costs]')
         self.field(p, 'impedance', 'Pipeline impedance scope', ['none', 'eos_capex_only', 'all_km_dependent'])
+        self.field(p, 'penalty_profile', 'Pipeline penalty profile', ['literature_screening_v1'])
+        penalty_widget = self.field_widgets['penalty_profile'][0]
+        assert isinstance(penalty_widget, ttk.Combobox)
+        penalty_widget.configure(postcommand=self.refresh_penalty_choices)
+        for key, label in [('capex', 'Pipeline CAPEX'), ('h2_fixed_om', 'H2 fixed O&M')]:
+            self.field(p, key + '_form', label + ' form', ['linear', 'piecewise-linear', 'linear + piecewise-linear'])
+            self.field(p, key + '_segments', label + ' segments before stacking (including origin)')
         self.field(p, 'row_cost_model', 'Existing ROW CAPEX model', ['none', 'no_row_curve', 'multiplier', 'none + no_row_curve', 'no_row_curve + multiplier'])
         self.field(p, 'row_penalty_policy', 'Other penalties on ROW CAPEX', ['retain', 'override', 'retain + override'])
         self.field(p, 'row_capex_multiplier', 'ROW multiplier (multiplier mode only)')
@@ -195,9 +207,9 @@ class GoldConfigurator:
         table_frame.pack(fill='both', expand=True)
         table_frame.columnconfigure(0, weight=1)
         table_frame.rowconfigure(0, weight=1)
-        columns = ('scenario', 'share', 'policy', 'price', 'requirement', 'storage', 'cumulative')
+        columns = ('scenario', 'share', 'policy', 'price', 'requirement', 'storage', 'cumulative', 'penalty_profile')
         self.table = ttk.Treeview(table_frame, columns=columns, show='headings', height=8)
-        for key, title in zip(columns, ('Scenario', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t')):
+        for key, title in zip(columns, ('Scenario', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t', 'Pipeline penalty profile')):
             self.table.heading(key, text=title)
             self.table.column(key, width=140, minwidth=60)
         self.table.grid(row=0, column=0, sticky='nsew')
@@ -220,8 +232,12 @@ class GoldConfigurator:
         self.tabs.add(self.temoa_panel, text='TEMOA configurations')
         self.buttons['Run batch'] = self.temoa_panel.run_button
         self.populate()
+        self.refresh_penalty_choices()
         for key, variable in self.variables.items():
-            variable.trace_add('write', self.batch_edited if key in {'continue_on_failure', 'skip_completed', 'retry_failed'} else self.edited)
+            callback = self.batch_edited if key in {'continue_on_failure', 'skip_completed', 'retry_failed'} else self.edited
+            if key == 'mode':
+                callback = self.mode_changed
+            variable.trace_add('write', callback)
         self.refresh_buttons()
         self.tabs.select(self.silver_panel)
         window.after(150, self.poll)
@@ -249,6 +265,7 @@ class GoldConfigurator:
                 raise ValueError('Save a Silver profile before selecting it for Gold.')
             path = panel.path.relative_to(self.root).as_posix()
             widget, _ = self.field_widgets['build_profile']
+            assert isinstance(widget, ttk.Combobox)
             choices = list(widget.cget('values'))
             if path not in choices:
                 widget.configure(values=[*choices, path])
@@ -270,6 +287,47 @@ class GoldConfigurator:
         """Return sorted repository-relative paths matching a form dropdown pattern."""
         return [p.relative_to(self.root).as_posix() for p in sorted(self.root.glob(glob))]
 
+    def refresh_penalty_choices(self):
+        """Populate the Gold selector from the chosen Silver build's registry."""
+        try:
+            profile = load_geospatial_build_config(self.root / self.variables['build_profile'].get())
+            registry = PipelinePenaltyRegistry(self.root / profile.pipeline_impedance.penalty_registry)
+            names = sorted(registry.list_profiles())
+        except (OSError, ValueError) as error:
+            self.status.set(f'Cannot load pipeline penalty profiles: {error}')
+            return
+        choices = names + [' + '.join(pair) for pair in combinations(names, 2)]
+        if len(names) > 2:
+            choices.append(' + '.join(names))
+        self.matrix_choices['penalty_profile'] = choices
+        self.refresh_mode_choices()
+
+    def refresh_mode_choices(self):
+        """Hide multi-case choices in Single scenario mode and normalize selections."""
+        single = self.variables['mode'].get() == 'Single scenario'
+        changed = []
+        for key, choices in self.matrix_choices.items():
+            allowed = [choice for choice in choices if ' + ' not in choice] if single else choices
+            widget = self.field_widgets[key][0]
+            assert isinstance(widget, ttk.Combobox)
+            widget.configure(values=allowed)
+            variable = self.variables[key]
+            assert isinstance(variable, tk.StringVar)
+            value = variable.get()
+            if single and ' + ' in value:
+                first = value.split(' + ')[0]
+                if first in allowed:
+                    variable.set(first)
+                    changed.append(key)
+        return changed
+
+    def mode_changed(self, *_):
+        """Keep categorical selections valid when switching scenario mode."""
+        changed = self.refresh_mode_choices()
+        self.edited()
+        if changed:
+            self.status.set('Single scenario selected. Kept the first choice from each selected combination.')
+
     def field(self, parent, key, label, options=None):
         """Register a labeled string input or readonly choice under a form key."""
         row = parent.grid_size()[1]
@@ -282,6 +340,8 @@ class GoldConfigurator:
         self.controls.append((widget, 'readonly' if options else 'normal'))
         self.field_widgets[key] = (widget, 'readonly' if options else 'normal')
         self.field_labels[key] = caption
+        if options and any(' + ' in option for option in options):
+            self.matrix_choices[key] = list(options)
 
     def check(self, parent, key, label):
         """Register a boolean form variable and its enabled-state-tracked checkbox."""
@@ -365,6 +425,15 @@ class GoldConfigurator:
                       transmission=model['transport_modes'].get('transmission_enabled', False),
                       disabled=', '.join(model['transport_modes']['disabled_technologies']),
                       fallback=numeric('emissions.fallback_gasoline_emission_factor'))
+        values['penalty_profile'] = ' + '.join(
+            axes.get('pipeline_costs.penalty_profile', [model['pipeline_costs'].get('penalty_profile', 'legacy_reference_v1')])
+        )
+        for key, default, count in [('capex', 'piecewise-linear', 5), ('h2_fixed_om', 'linear', 3)]:
+            form = key + '_form'
+            segments = key + '_segments'
+            options = axes.get('pipeline_costs.' + form, [model['pipeline_costs'].get(form, default)])
+            values[form] = ' + '.join(map(normalize_pipeline_form, options))
+            values[segments] = numeric('pipeline_costs.' + segments) if segments in model['pipeline_costs'] else str(count)
         for key, fallback in [('row_cost_model', 'none'), ('row_penalty_policy', 'retain')]:
             path = f'pipeline_costs.{key}'
             values[key] = ' + '.join(str(v) for v in axes[path]) if path in axes else model['pipeline_costs'].get(key, fallback)
@@ -377,6 +446,7 @@ class GoldConfigurator:
         values.update({key: b.get(key, False) for key in ('continue_on_failure', 'skip_completed', 'retry_failed')})
         for key, value in values.items():
             self.variables[key].set(value)
+        self.refresh_mode_choices()
 
     def edited(self, *_):
         """Invalidate the current Gold bundle/preview when scenario settings change."""
@@ -419,11 +489,17 @@ class GoldConfigurator:
         active = {'prices': priced, 'fallback': priced,
                   'storage': 'minimum_point_source_fraction' in str(self.variables['storage_requirement'].get()),
                   'cumulative': 'minimum_cumulative_activity' in str(self.variables['storage_requirement'].get()),
-                  'impedance': pipelines}
+                  'impedance': pipelines,
+                  'penalty_profile': pipelines and any(
+                      scope != 'none' for scope in str(self.variables['impedance'].get()).split(' + ')
+                  )}
+        for key in ('capex', 'h2_fixed_om'):
+            active[key + '_form'] = pipelines
+            active[key + '_segments'] = pipelines and 'piecewise-linear' in self.variables[key + '_form'].get()
         active.update({f'{tech}_pipeline_eos_stack_count': pipelines for tech in ('co2', 'gsl', 'h2', 'metoh')})
         for key, (widget, state) in self.field_widgets.items():
             enabled = not busy and active.get(key, True)
-            widget.configure(state=state if enabled else 'disabled')
+            widget.configure({'state': state if enabled else 'disabled'})
             if key in self.field_labels:
                 self.field_labels[key].state(['!disabled'] if enabled else ['disabled'])
         self.model_groups['[pipeline_costs]'].state(['!disabled'] if pipelines and not busy else ['disabled'])
@@ -466,7 +542,8 @@ class GoldConfigurator:
         no persistent plan, Gold database or solver run is created.
         """
         settings = recipe_from_form({k: v.get() for k, v in self.variables.items()}, self.template)
-        load_geospatial_build_config(self.root / settings['matrix']['build_profile'])
+        build_config = load_geospatial_build_config(self.root / settings['matrix']['build_profile'])
+        penalty_registry = PipelinePenaltyRegistry(self.root / build_config.pipeline_impedance.penalty_registry)
         cases = list(scenario_cases(settings))
         scratch = self.root / '.tmp'
         scratch.mkdir(exist_ok=True)
@@ -474,7 +551,9 @@ class GoldConfigurator:
             for case in cases:
                 path = Path(directory) / f"{case['stem']}.toml"
                 path.write_text(tomlkit.dumps(case['document']), encoding='utf-8')
-                load_model_config(self.root / 'registry/model.toml', path)
+                model = load_model_config(self.root / 'registry/model.toml', path)
+                if model.transport_modes.pipelines_enabled and model.pipeline_costs.impedance_scope != 'none':
+                    penalty_registry.get_profile(model.pipeline_costs.penalty_profile)
         return settings, cases
 
     def show_cases(self, cases):
@@ -483,7 +562,8 @@ class GoldConfigurator:
         for case in cases:
             self.table.insert('', 'end', values=(case['document']['scenario']['id'], f"{case['share'] * 100:g}%",
                               case['policy'], f"{case['price']:g}", case['storage_requirement'],
-                              f"{case['storage_fraction'] * 100:g}%", f"{case['storage_cumulative']:g}"))
+                              f"{case['storage_fraction'] * 100:g}%", f"{case['storage_cumulative']:g}",
+                              case['document']['pipeline_costs'].get('penalty_profile', 'legacy_reference_v1')))
         self.status.set(f'{len(cases)} distinct cases. Full settings are recorded in each scenario and plan.json.')
 
     def preview(self):

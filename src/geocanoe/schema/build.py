@@ -79,7 +79,7 @@ from geocanoe.registry import Registry
 from geocanoe.regions import (
     PROVINCE_NAME_CASEFOLD_TO_CODE as PROVINCE_NAME_TO_CODE,
 )
-from geocanoe.schema import database
+from geocanoe.schema import database, pipeline_curves
 from geocanoe.schema.carbon import rebuild_carbon_accounting
 from geocanoe.schema.gasoline import (
     conventional_cost_rows,
@@ -177,11 +177,8 @@ NODE_COSTINVEST_TECHS = ["ELC_GEN", "CO2_CAP"]
 GASOLINE_DEMAND_RESTRICTED_TECHS = {"GSL_BACKUP"}
 
 GENERALIZED_PIPELINE_COST_NOTE = (
-    "Temporary generalized pipeline cost-and-capacity assumption: the "
-    "processed H2 pipeline EOS capacity breakpoints, CAPEX curve, "
-    "fixed-OPEX slope, and variable-OPEX slope are applied to all pipeline "
-    "technologies in transport_techs.csv. This assumption will be replaced "
-    "as commodity-specific pipeline cost layers become available."
+    "McCoy and Rubin CO2 CAPEX, Transition Accelerator H2 CAPEX and H2 proxies "
+    "for gasoline and methanol. Non-H2 operating costs remain H2 proxies."
 )
 
 # Legacy analytical EOS investment cost curves retained for plant and electricity
@@ -312,7 +309,12 @@ class ResolvedSchemaConfig:
     pipelines_enabled: bool = True
     transmission_enabled: bool = False
     disabled_transport_technologies: tuple[str, ...] = ()
+    capex_form: str = "piecewise-linear"
+    capex_segments: int = 5
+    h2_fixed_om_form: str = "linear"
+    h2_fixed_om_segments: int = 3
     pipeline_impedance_scope: str = "none"
+    pipeline_penalty_profile: str = "legacy_reference_v1"
     pipeline_impedance_path: Path | None = None
     row_cost_model: str = "none"
     row_penalty_policy: str = "retain"
@@ -781,11 +783,14 @@ def resolve_schema_configuration(
         model_config.transport_modes.pipelines_enabled
         and pipeline_impedance_scope != "none"
     ):
-        pipeline_impedance_path = (
-            PROCESSED_PIPELINE_IMPEDANCE
-            / build_config.build_id
-            / "edges"
-            / f"{basemap_stem}_pipeline_impedance_edges.csv"
+        from geocanoe.schema.pipeline_penalties import resolve_gold_penalties
+
+        pipeline_impedance_path = resolve_gold_penalties(
+            build_config,
+            model_config.pipeline_costs.penalty_profile,
+            DATA_FILES / "processed" / "graph" / f"{basemap_stem}_graph_edges.gpkg",
+            PROCESSED_PIPELINE_IMPEDANCE,
+            PROJECT_ROOT / build_config.pipeline_impedance.penalty_registry,
         )
 
     row_mode = model_config.pipeline_costs.row_cost_model
@@ -818,6 +823,9 @@ def resolve_schema_configuration(
         implementation_digest=implementation_digest,
         conventional_gasoline_identity=gasoline_evidence,
     )
+    if pipeline_impedance_path is not None:
+        penalty_digest = hashlib.sha256(pipeline_impedance_path.with_suffix(".json").read_bytes()).hexdigest()
+        fingerprint = hashlib.sha256((fingerprint + penalty_digest).encode()).hexdigest()[:len(fingerprint)]
     if renewables_bundle_dir is not None:
         contract_digest = hashlib.sha256((renewables_bundle_dir / "contract.json").read_bytes()).hexdigest()
         fingerprint = hashlib.sha256((fingerprint + contract_digest).encode()).hexdigest()[:len(fingerprint)]
@@ -892,7 +900,12 @@ def resolve_schema_configuration(
         pipelines_enabled=model_config.transport_modes.pipelines_enabled,
         transmission_enabled=model_config.transport_modes.transmission_enabled,
         disabled_transport_technologies=model_config.transport_modes.disabled_technologies,
+        capex_form=model_config.pipeline_costs.capex_form,
+        capex_segments=model_config.pipeline_costs.capex_segments,
+        h2_fixed_om_form=model_config.pipeline_costs.h2_fixed_om_form,
+        h2_fixed_om_segments=model_config.pipeline_costs.h2_fixed_om_segments,
         pipeline_impedance_scope=pipeline_impedance_scope,
+        pipeline_penalty_profile=model_config.pipeline_costs.penalty_profile,
         pipeline_impedance_path=pipeline_impedance_path,
         row_cost_model=row_mode,
         row_penalty_policy=model_config.pipeline_costs.row_penalty_policy,
@@ -982,6 +995,13 @@ def build_schema_fingerprint(
     # Cost assumptions and exact ROW evidence are inputs to artifact identity,
     # in addition to the selected policy and implementation version.
     cost_inputs = {"greenfield_eos": resolve_h2_eos_template_path()}
+    if model_config.transport_modes.pipelines_enabled:
+        for fuel in ("h2", "co2"):
+            if fuel == "co2" and "CO2_PIPE" in model_config.transport_modes.disabled_technologies:
+                continue
+            cost_inputs[f"{fuel}_silver"] = (
+                resolve_h2_eos_template_path().parent.parent / f"{fuel}_pipeline" / f"{fuel}_cost_models_manifest.json"
+            )
     if model_config.pipeline_costs.row_cost_model == "no_row_curve":
         base = resolve_h2_eos_template_path()
         cost_inputs.update({"no_row_eos": base.parent / "variants/no_row_capex" / base.name,
@@ -1454,7 +1474,7 @@ def validate_clean_emissions(co2_raw: gpd.GeoDataFrame) -> None:
 
 
 def validate_h2_eos_template(
-    eos_template: pd.DataFrame,
+    eos_template: pd.DataFrame, *, source_tech: str = "H2_PIPE",
 ) -> None:
     """Validate the topology-free hydrogen-pipeline EOS investment template.
 
@@ -1505,9 +1525,9 @@ def validate_h2_eos_template(
     if eos_template.empty:
         raise ValueError("H2 cost_invest_eos template is empty.")
 
-    if set(eos_template["tech_or_group"].astype(str)) != {"H2_PIPE"}:
+    if set(eos_template["tech_or_group"].astype(str)) != {source_tech}:
         raise ValueError(
-            "H2 cost_invest_eos template must contain only tech_or_group='H2_PIPE'."
+            f"Pipeline template must contain only tech_or_group='{source_tech}'."
         )
 
     template = eos_template.copy()
@@ -4120,9 +4140,8 @@ def canonicalize_capacity_cost_links(
     """Return one canonical cost owner for each bidirectional corridor.
 
     Pipeline and transmission capacity is shared by both directed exchange-region
-    identifiers. Capacity-driven EOS investment cost must therefore be attached to
-    only one orientation, while directional efficiency and operating-cost rows remain
-    unchanged.
+    identifiers. Investment and fixed O&M each belong to one orientation. Efficiency
+    and activity-based operating costs remain directional.
     """
     required_columns = {"canoe_region", distance_column}
     missing_columns = required_columns - set(links.columns)
@@ -4313,8 +4332,9 @@ def build_generalized_pipeline_eos_investment_curves(
     row_penalty_policy: str = "retain",
     row_capex_multiplier: float = 0.7,
     row_technologies: tuple[str, ...] = ("CO2_PIPE", "GSL_PIPE", "H2_PIPE", "METOH_PIPE"),
+    curves: pipeline_curves.PipelineCurves | None = None,
 ) -> pd.DataFrame:
-    """Map the generalized H2-derived pipeline EOS investment curve to all links.
+    """Map the selected pipeline EOS investment curve to all links.
 
     The topology-free EOS investment template is replicated across one canonical
     orientation of every capacity-tied corridor and every configured pipeline
@@ -4383,10 +4403,15 @@ def build_generalized_pipeline_eos_investment_curves(
     from geocanoe.schema.row_costs import validate_curve_pair, row_link_lookup, apply_row_curve
     if row_cost_model != "none":
         row_link_lookup(pipeline_links)  # Reject asymmetric/missing evidence even if no technology is selected.
-    if row_cost_model == "no_row_curve":
-        validate_curve_pair(template, no_row_eos_template)
     mapped_rows: list[pd.DataFrame] = []
+    expected_rows = 0
     for tech in pipeline_techs:
+        if curves is not None:
+            template = curves.capex[tech]
+            no_row_eos_template = curves.no_row.get(tech)
+        if row_cost_model == "no_row_curve":
+            validate_curve_pair(template, no_row_eos_template)
+        expected_rows += len(edge_frame) * len(template) * stack_counts[tech]
         tech_template = stack_pipeline_eos_template(
             template,
             stack_counts[tech],
@@ -4419,9 +4444,6 @@ def build_generalized_pipeline_eos_investment_curves(
         )
 
     output = pd.concat(mapped_rows, ignore_index=True)
-    expected_rows = len(edge_frame) * len(template) * sum(
-        stack_counts[tech] for tech in pipeline_techs
-    )
     if len(output) != expected_rows:
         raise ValueError(
             "Generalized pipeline EOS investment mapping produced an unexpected "
@@ -4446,6 +4468,7 @@ def rebuild_cost_invest_eos(
     row_penalty_policy: str = "retain",
     row_capex_multiplier: float = 0.7,
     row_technologies: tuple[str, ...] = ("CO2_PIPE", "GSL_PIPE", "H2_PIPE", "METOH_PIPE"),
+    curves: pipeline_curves.PipelineCurves | None = None,
 ) -> None:
     """Rebuild the TEMOA v4 EOS investment-cost table.
 
@@ -4499,6 +4522,7 @@ def rebuild_cost_invest_eos(
             pipeline_links=canonical.pipeline_links,
             pipeline_tech_specs=specs.pipeline_tech_specs,
             eos_template=h2_eos_template,
+            curves=curves,
             eos_stack_counts=pipeline_eos_stack_counts,
             no_row_eos_template=no_row_eos_template,
             row_cost_model=row_cost_model, row_penalty_policy=row_penalty_policy,
@@ -5040,9 +5064,8 @@ def build_generalized_pipeline_opex_rows(
     variable_intercept = float(variable_row["intercept_cost"])
 
     edge_regions = pipeline_links["canoe_region"].reset_index(drop=True)
-    fixed_distances = pd.to_numeric(
-        pipeline_links["pipeline_fixed_opex_distance_km"], errors="coerce"
-    ).reset_index(drop=True)
+    fixed_links = canonicalize_capacity_cost_links(pipeline_links, "pipeline_fixed_opex_distance_km")
+    fixed_distances = pd.to_numeric(fixed_links["pipeline_fixed_opex_distance_km"], errors="coerce")
     variable_distances = pd.to_numeric(
         pipeline_links["pipeline_variable_opex_distance_km"], errors="coerce"
     ).reset_index(drop=True)
@@ -5060,7 +5083,7 @@ def build_generalized_pipeline_opex_rows(
         pipeline_tech_specs["tech"].drop_duplicates().sort_values()
     ):
         fixed_rows.append(pd.DataFrame({
-            "region": edge_regions,
+            "region": fixed_links["region"],
             "period": model_period,
             "tech": tech,
             "vintage": model_period,
@@ -5504,11 +5527,15 @@ def validate_encoded_region_coverage(
         if specs.pipe_techs
         else set()
     )
-    assert pipeline_eos_regions == expected_pipeline_eos_regions, (
+    pipeline_invest = db_encoded["cost_invest"]
+    investment_regions = pipeline_eos_regions | set(
+        pipeline_invest.loc[pipeline_invest["tech"].isin(specs.pipe_techs), "region"]
+    )
+    assert investment_regions == expected_pipeline_eos_regions, (
         "Pipeline cost_invest_eos region coverage does not match the canonical "
         "capacity-corridor coverage."
     )
-    assert pipeline_eos_regions <= pipeline_eff_regions
+    assert investment_regions <= pipeline_eff_regions
 
     truck_eos_regions = set(
         db_encoded["cost_invest_eos"].loc[
@@ -5535,21 +5562,18 @@ def validate_generalized_pipeline_cost_layer(
     row_penalty_policy: str = "retain",
     row_capex_multiplier: float = 0.7,
     row_technologies: tuple[str, ...] = ("CO2_PIPE", "GSL_PIPE", "H2_PIPE", "METOH_PIPE"),
+    curves: pipeline_curves.PipelineCurves | None = None,
+    model_period: int | None = None,
 ) -> None:
     """Validate generalized pipeline topology, CAPEX, and OPEX encoding.
 
     For every configured pipeline technology, this function verifies that the
-    encoded ``efficiency``, ``cost_fixed``, and ``cost_variable`` rows cover both
-    directions of the pipeline-edge set, while ``cost_invest_eos`` covers one
+    encoded ``efficiency`` and ``cost_variable`` rows cover both
+    directions of the pipeline-edge set, while fixed and investment costs cover one
     canonical orientation per capacity-tied corridor with the expected number of
-    records. It also confirms that no inherited ordinary ``CostInvest`` rows remain
-    because this build represents its generalized pipeline CAPEX component through
-    ``cost_invest_eos``.
-
-    Distance-normalized fixed and variable costs are compared against the processed
-    H2-derived OPEX coefficients. Link-specific EOS cost bounds are likewise
-    recalculated from the topology-free per-kilometre template and canonical edge
-    distances and compared with the encoded values.
+    records. Each cost component uses either ordinary rates or EOS segments.
+    Linear investment requires an explicit capacity limit. Variable costs
+    remain directional and proportional to activity.
 
     Parameters
     ----------
@@ -5621,6 +5645,9 @@ def validate_generalized_pipeline_cost_layer(
         ].iloc[0]
     )
     for tech in sorted(specs.pipe_techs):
+        if curves is not None:
+            h2_eos_template = curves.capex[tech]
+            no_row_eos_template = curves.no_row.get(tech)
         stacked_template = stack_pipeline_eos_template(
             h2_eos_template,
             pipeline_eos_stack_counts[tech],
@@ -5649,22 +5676,44 @@ def validate_generalized_pipeline_cost_layer(
         ].copy()
 
         assert set(efficiency["region"]) == expected_regions
-        assert set(eos_rows["region"]) == expected_eos_regions
-        assert set(fixed["region"]) == expected_regions
         assert set(variable["region"]) == expected_regions
-        assert invest.empty
         assert len(efficiency) == expected_edges
-        assert len(eos_rows) == expected_corridors * expected_segments
-        assert len(fixed) == expected_edges
         assert len(variable) == expected_edges
-
-        fixed_distances = fixed["region"].map(fixed_opex_distance_lookup)
+        fixed_eos = db_encoded.get("cost_fixed_eos", pd.DataFrame(columns=["tech_or_group"]))
+        fixed_eos = fixed_eos.loc[fixed_eos["tech_or_group"] == tech]
+        if curves and tech == "H2_PIPE" and curves.h2_fixed is not None:
+            assert fixed.empty
+            expected = pipeline_curves.fixed_rows(
+                canonical.pipeline_links, curves.h2_fixed, pipeline_eos_stack_counts[tech], model_period
+            )
+            keys = ["region", "period", "segment"]
+            pd.testing.assert_frame_equal(
+                fixed_eos.set_index(keys).sort_index(), expected.set_index(keys).sort_index(),
+                check_dtype=False, check_like=True,
+            )
+        else:
+            assert fixed_eos.empty
+            assert set(fixed["region"]) == expected_eos_regions and len(fixed) == expected_corridors
+            fixed_distances = fixed["region"].map(fixed_opex_distance_lookup)
+            rate = curves.h2_linear_rate if curves and tech == "H2_PIPE" else fixed_coefficient
+            assert np.allclose(fixed["cost"] / fixed_distances, rate)
+        if curves and curves.linear_capex:
+            assert eos_rows.empty
+            assert len(invest) == expected_corridors and set(invest.region) == expected_eos_regions
+            limits = db_encoded["limit_capacity"]
+            limits = limits.loc[limits.tech_or_group == tech]
+            assert len(limits) == expected_corridors and set(limits.region) == expected_eos_regions
+            assert limits.operator.eq("le").all() and limits.period.eq(model_period).all()
+            assert np.allclose(limits.capacity, stacked_template.capacity_upper.iloc[-1])
+            # Compare each ordinary rate against the first interval after ROW and distance mapping.
+            eos_rows = invest.assign(segment=0, capacity_lower=0., cost_lower=0.,
+                capacity_upper=template_lookup.capacity_upper.iloc[0],
+                cost_upper=invest.cost * template_lookup.capacity_upper.iloc[0])
+        else:
+            assert invest.empty
+            assert set(eos_rows["region"]) == expected_eos_regions
+            assert len(eos_rows) == expected_corridors * expected_segments
         variable_distances = variable["region"].map(variable_opex_distance_lookup)
-        assert np.allclose(
-            fixed["cost"].to_numpy(dtype=float)
-            / fixed_distances.to_numpy(dtype=float),
-            fixed_coefficient,
-        )
         assert np.allclose(
             variable["cost"].to_numpy(dtype=float)
             / variable_distances.to_numpy(dtype=float),
@@ -5835,6 +5884,7 @@ def write_schema_manifest(
     config: ResolvedSchemaConfig,
     build_config: GeospatialBuildConfig,
     gasoline_audit: pd.DataFrame | None = None,
+    curves: pipeline_curves.PipelineCurves | None = None,
 ) -> Path:
     """Write the complete resolved artifact identity beside the Gold database."""
 
@@ -5853,6 +5903,35 @@ def write_schema_manifest(
         "silver_build_profile": build_values,
         "resolved_gold_configuration": resolved_values,
     }
+    if curves is not None:
+        payload["pipeline_cost_sources"] = {
+            "investment": {
+                tech: {
+                    "model": "McCoy and Rubin" if tech == "CO2_PIPE" else "Transition Accelerator",
+                    "form": config.capex_form,
+                    "segments_per_stack": 0 if curves.linear_capex else len(frame),
+                    "maximum_t_per_year_per_stack": float(frame.capacity_upper.max()),
+                }
+                for tech, frame in sorted(curves.capex.items())
+            },
+            "h2_fixed_om_segments_per_stack": 0 if curves.h2_fixed is None else len(curves.h2_fixed),
+            "operating_costs": "H2 variable rate for all. H2 slope proxy for non-H2 fixed costs. CO2 line charge deferred.",
+            "silver_manifest_sha256": {
+                fuel: hashlib.sha256((
+                    resolve_h2_eos_template_path().parent.parent
+                    / f"{fuel}_pipeline" / f"{fuel}_cost_models_manifest.json"
+                ).read_bytes()).hexdigest()
+                for fuel in ("h2", "co2") if fuel == "h2" or "CO2_PIPE" in curves.capex
+            },
+        }
+    if config.pipeline_impedance_path is not None:
+        penalty_manifest = config.pipeline_impedance_path.with_suffix(".json")
+        payload["pipeline_penalties"] = {
+            "profile": config.pipeline_penalty_profile,
+            "scope": config.pipeline_impedance_scope,
+            "evidence": json.loads(penalty_manifest.read_text(encoding="utf-8")),
+            "manifest_sha256": hashlib.sha256(penalty_manifest.read_bytes()).hexdigest(),
+        }
     if config.row_edge_connections_path is not None:
         source_manifest = config.row_edge_connections_path.parent / "manifest.json"
         payload["existing_ng_row"] = {
@@ -6058,6 +6137,7 @@ def summarize_final_database(db_encoded: dict[str, pd.DataFrame]) -> None:
         "cost_fixed",
         "cost_invest",
         "cost_invest_eos",
+        "cost_fixed_eos",
     ]:
         print(f"{table_name}: {len(db_encoded[table_name]):,}")
 
@@ -6190,6 +6270,7 @@ def run_schema_build(
     print(f"Electricity transmission enabled: {config.transmission_enabled}")
     print(f"Disabled transport technologies: {list(config.disabled_transport_technologies)}")
     print(f"Pipeline impedance scope: {config.pipeline_impedance_scope}")
+    print(f"Gold pipeline penalty profile: {config.pipeline_penalty_profile}")
     print(f"Pipeline EOS stack counts: {config.pipeline_eos_stack_counts}")
     print(f"Output SQLite: {config.output_sqlite_path.name}")
 
@@ -6211,11 +6292,15 @@ def run_schema_build(
         transmission_enabled=config.transmission_enabled,
         disabled_technologies=config.disabled_transport_technologies,
     )
+    curves = pipeline_curves.load_curves(
+        resolve_h2_eos_template_path().parent.parent, config, specs.pipe_techs
+    ) if specs.pipe_techs else None
     disabled_transport_techs = all_specs.transport_techs - specs.transport_techs
     disabled_techs = set(disabled_transport_techs)
 
     if specs.pipe_techs:
-        print("\nTemporary generalized pipeline cost assumption:")
+        pipeline_curves.verify_input(H2_OPEX_COEFFICIENT_PATH.parent, "h2", H2_OPEX_COEFFICIENT_PATH.name)
+        print("\nPipeline cost policy:")
         print(f"  {GENERALIZED_PIPELINE_COST_NOTE}")
         print(
             "  Pipeline technologies: "
@@ -6295,6 +6380,7 @@ def run_schema_build(
     )
     rebuild_cost_invest_eos(
         db_encoded=db_encoded,
+        curves=curves,
         site_attributes=snapped.site_attributes,
         canonical=canonical,
         specs=specs,
@@ -6380,6 +6466,10 @@ def run_schema_build(
     from geocanoe.schema.renewables import apply_configured_renewables
     apply_configured_renewables(db_encoded, build_config, config, canonical.valid_node_regions)
 
+    if curves is not None:
+        pipeline_curves.apply_forms(db_encoded, canonical.pipeline_links, curves,
+                                   config.pipeline_eos_stack_counts, config.model_start_year)
+
     print("\nValidating encoded database...")
     validate_encoded_gasoline(
         db_encoded, gasoline_audit, config.model_start_year,
@@ -6392,6 +6482,7 @@ def run_schema_build(
     )
     validate_generalized_pipeline_cost_layer(
         db_encoded=db_encoded,
+        curves=curves, model_period=config.model_start_year,
         canonical=canonical,
         specs=specs,
         h2_eos_template=inputs.h2_eos_template,
@@ -6418,7 +6509,7 @@ def run_schema_build(
         snapped,
         config,
     )
-    write_schema_manifest(config, build_config, gasoline_audit)
+    write_schema_manifest(config, build_config, gasoline_audit, curves)
 
     print("\nStage 6 complete.")
     print(f"Output database: {config.output_sqlite_path}")

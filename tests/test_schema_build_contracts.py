@@ -131,7 +131,7 @@ minimum_cumulative_activity = 7_500_000_000
 id = "weighted-pipeline"
 
 [pipeline_costs]
-impedance_scope = "eos_capex_only"
+impedance_scope = "all_km_dependent"
 """,
         encoding="utf-8",
     )
@@ -542,7 +542,9 @@ def test_pipeline_eos_and_opex_use_separate_cost_distances() -> None:
     assert len(eos_rows) == 1
     assert eos_rows["region"].tolist() == ["R0-R1"]
     assert eos_rows["cost_upper"].eq(30.0).all()
-    assert fixed["cost"].eq(45.0).all()
+    assert fixed["region"].tolist() == ["R0-R1"]
+    assert fixed["cost"].sum() == 45.0
+    assert set(variable["region"]) == {"R0-R1", "R1-R0"}
     assert variable["cost"].eq(60.0).all()
     assert transmission["cost"].eq(20.0).all()
 
@@ -683,6 +685,123 @@ def test_pipeline_cost_layer_validation_accepts_per_technology_stacks() -> None:
         h2_eos_template=eos_template,
         h2_opex_coefficients=opex_coefficients,
         pipeline_eos_stack_counts=stack_counts,
+    )
+
+@pytest.mark.parametrize("capex", ["linear", "piecewise-linear"])
+@pytest.mark.parametrize("fixed_form", ["linear", "piecewise-linear"])
+def test_pipeline_cost_forms(capex, fixed_form, tmp_path):
+    import hashlib
+    import json
+    from types import SimpleNamespace
+    from geocanoe.schema import pipeline_curves
+
+    config = SimpleNamespace(
+        capex_form=capex, capex_segments=4,
+        h2_fixed_om_form=fixed_form, h2_fixed_om_segments=3,
+        row_cost_model="no_row_curve",
+    )
+    stack_counts = {"CO2_PIPE": 2, "H2_PIPE": 2, "GSL_PIPE": 1, "METOH_PIPE": 1}
+    for fuel, scale in [("h2", 1), ("co2", 10)]:
+        folder = tmp_path / (fuel + "_pipeline")
+        files = {}
+        for variant, factor in [("", 1), ("variants/no_row_capex/", 0.8)]:
+            name = variant + f"{fuel}_pipeline_normalized_capacity_costs.csv"
+            path = folder / name
+            path.parent.mkdir(parents=True)
+            prefix = "total_" if fuel == "h2" else ""
+            pd.DataFrame({
+                f"capacity_t_{fuel}_per_year": np.array([1, 4, 9, 16]) * scale,
+                prefix + "capex_cad2020_per_km": np.arange(1, 5) * factor,
+                "total_fixed_opex_cad2020_per_year_per_km": [2, 3, 4, 6],
+            }).to_csv(path, index=False)
+            files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        (folder / f"{fuel}_cost_models_manifest.json").write_text(json.dumps({"files": files}))
+
+    curves = pipeline_curves.load_curves(tmp_path, config, stack_counts)
+    assert curves.capex["CO2_PIPE"].capacity_upper.max() > curves.capex["H2_PIPE"].capacity_upper.max()
+    for tech in ("GSL_PIPE", "METOH_PIPE"):
+        pd.testing.assert_frame_equal(curves.capex[tech], curves.capex["H2_PIPE"])
+    links = _pipeline_graph_edges().rename(columns={"edge_region": "canoe_region"})
+    links["pipeline_capex_distance_km"] = links["distance_km"]
+    links["pipeline_fixed_opex_distance_km"] = links["distance_km"]
+    links["pipeline_variable_opex_distance_km"] = links["distance_km"]
+    links["edge_region"] = links.canoe_region
+    links["has_ng_row_connection"] = True
+    tech_specs = pd.DataFrame({"tech": list(stack_counts)})
+    eos_template = curves.capex["H2_PIPE"]
+    opex_coefficients = pd.DataFrame(
+        {
+            "technology": ["H2_PIPE", "H2_PIPE"],
+            "cost_type": ["fixed_opex", "variable_opex"],
+            "coefficient_per_km": [3.0, 4.0],
+            "intercept_cost": [0.0, 0.0],
+            "data_id": ["GEO001", "GEO001"],
+        }
+    )
+    eos_rows = build_generalized_pipeline_eos_investment_curves(
+        links,
+        tech_specs,
+        eos_template,
+        eos_stack_counts=stack_counts, curves=curves, row_cost_model=config.row_cost_model,
+    )
+    fixed, variable = build_generalized_pipeline_opex_rows(
+        links,
+        tech_specs,
+        opex_coefficients,
+        2025,
+        impedance_scope="all_km_dependent",
+    )
+    efficiency = pd.DataFrame(
+        [
+            {"region": region, "tech": tech}
+            for tech in tech_specs["tech"]
+            for region in links["canoe_region"]
+        ]
+    )
+    canonical = CanonicalLinks(
+        region_table=pd.DataFrame(),
+        pipeline_links=links,
+        road_links=pd.DataFrame(),
+        valid_node_regions=set(),
+        valid_pipeline_edge_regions=set(links["canoe_region"]),
+        valid_road_edge_regions=set(),
+    )
+    specs = TechSpecs(
+        pipeline_tech_specs=tech_specs,
+        truck_tech_specs=pd.DataFrame(),
+        transmission_tech_specs=pd.DataFrame(),
+        pipe_techs=set(tech_specs["tech"]),
+        truck_techs=set(),
+        trans_techs=set(),
+        transport_techs=set(tech_specs["tech"]),
+    )
+
+    db = load_empty_temoa_v4_tables()
+    db.update(efficiency=efficiency, cost_invest_eos=eos_rows, cost_fixed=fixed, cost_variable=variable)
+    pipeline_curves.apply_forms(db, links, curves, stack_counts, 2025)
+    assert len(db["cost_variable"]) == 8
+    assert len(db["cost_fixed"]) == (4 if fixed_form == "linear" else 3)
+    assert len(db["cost_fixed_eos"]) == (0 if fixed_form == "linear" else 6)
+    assert len(db["cost_invest_eos"]) == (0 if capex == "linear" else 24)
+    assert len(db["cost_invest"]) == (4 if capex == "linear" else 0)
+    if capex == "linear":
+        assert db["limit_capacity"].set_index("tech_or_group").capacity.to_dict() == {
+            "CO2_PIPE": 320, "H2_PIPE": 32, "METOH_PIPE": 16, "GSL_PIPE": 16,
+        }
+    else:
+        assert db["cost_invest_eos"].cost_upper.max() == pytest.approx(64)
+    if fixed_form == "piecewise-linear":
+        assert db["cost_fixed_eos"].cost_lower.min() == 0
+        assert db["cost_fixed_eos"].cost_upper.max() == pytest.approx(120)
+    else:
+        assert db["cost_fixed"].set_index("tech").loc["H2_PIPE", "cost"] == pytest.approx(1460 / 354)
+    validate_generalized_pipeline_cost_layer(
+        db_encoded=db, model_period=2025,
+        canonical=canonical,
+        specs=specs,
+        h2_eos_template=eos_template,
+        h2_opex_coefficients=opex_coefficients,
+        pipeline_eos_stack_counts=stack_counts, curves=curves, row_cost_model=config.row_cost_model,
     )
 
 

@@ -1,0 +1,58 @@
+# Generated from config/temoav4/experiments/pipe_eos_nt_20261230_194401/recipe.toml.
+# Prices are CAD2020/t released facility-origin CO2e; net_zero retains the explicit storage fraction.
+[time]
+start_year = 2025
+end_year = 2050
+
+[synthetic_gasoline]
+minimum_national_share = 0.2
+
+[conventional_gasoline]
+silver_config = "config/canoe_fuel/silver.toml"
+
+[finance]
+global_discount_rate = 0.03
+default_loan_rate = 0.03
+
+[emissions]
+projection_method = "constant"
+policy = "none"
+price_per_tonne = 0
+fallback_gasoline_emission_factor = 0
+
+[storage]
+requirement = "minimum_point_source_fraction"
+minimum_cumulative_activity = 0
+point_source_fraction = 0.5
+
+[basemap]
+grid_type = "projected"
+resolution = 30.0
+
+[transport_modes]
+roads_enabled = false
+pipelines_enabled = true
+transmission_enabled = false
+disabled_technologies = []
+
+[pipeline_costs]
+capex_form = "piecewise-linear"
+capex_segments = 3
+h2_fixed_om_form = "linear"
+h2_fixed_om_segments = 3
+impedance_scope = "eos_capex_only"
+penalty_profile = "literature_screening_v1"
+row_cost_model = "no_row_curve"
+row_capex_multiplier = 0.7
+row_penalty_policy = "retain"
+row_technologies = ["CO2_PIPE", "GSL_PIPE", "H2_PIPE", "METOH_PIPE"]
+
+[pipeline_costs.eos_stack_counts]
+CO2_PIPE = 3
+GSL_PIPE = 1
+H2_PIPE = 2
+METOH_PIPE = 1
+
+[scenario]
+id = "pipe-eos-nt-0001"
+description = "pipe_eos_nt: case 1"

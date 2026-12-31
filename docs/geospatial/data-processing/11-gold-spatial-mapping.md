@@ -33,7 +33,7 @@ Silver products.
 | Graph nodes | `processed/graph/*_graph_nodes.gpkg` | `schema.artifacts`, basemap stem selection |
 | Graph edges | `processed/graph/*_graph_edges.csv` | same |
 | Road-enabled edges | `processed/road_connectivity/*_road_edge_connections.csv`, `*_road_edges.gpkg` | `schema.road_connection_method` |
-| Pipeline edge impedance | `processed/pipeline_impedance/{build-id}/edges/*_pipeline_impedance_edges.csv` | `[pipeline_costs] impedance_scope` |
+| Pipeline edge impedance | Silver exposure data and `processed/pipeline_impedance/{build-id}/gold_profiles/` | `[pipeline_costs] penalty_profile` and `impedance_scope` |
 | Regional gasoline demand | `processed/gasoline_demand/{build-id}/basemaps/*_gasoline_demand.gpkg` | basemap stem |
 | Regional CO₂ storage evidence | `processed/co2_storage/*_co2_storage.gpkg` | basemap stem |
 | Site table (LCOE, max electricity) | `old_files/legacy_inputs/sites_full_with_province.csv` | province assignment (Silver) |
@@ -75,8 +75,8 @@ Scenario/model files: `[pipeline_costs] impedance_scope` (`none`,
    (`sort_region_ids`). The sentinel `R-999` must not appear.
 2. **Pipeline and transmission links.** *Every* directed graph edge. Each gets
    `canoe_region = edge_region` (`"R12-R13"`).
-3. **Cost distances** (`attach_pipeline_cost_distances`). Join Silver edge
-   impedance, with these checks: the impedance table must cover the graph edges
+3. **Cost distances** (`attach_pipeline_cost_distances`). Apply the Gold penalty profile to Silver exposure data.
+   The resulting impedance table must cover the graph edges
    exactly, endpoints must agree, distances must be finite and positive, physical distance must
    match the graph, and `effective = physical × multiplier` must hold. The graph's
    `distance_km` is never modified. Three cost distances are produced:
@@ -167,7 +167,7 @@ regions. `verify_exported_sqlite` re-opens the exported database.
 | 10 | Province assignment for the legacy site table uses a hard-coded 50 km nearest-province limit (`MAX_NEAREST_PROVINCE_DISTANCE_KM`). | Sites more than 50 km from any province boundary get no province. **[cite-data]** |
 | 11 | `co2_cost` is set to a constant 50 for every node. | Treated as a placeholder (code comment: "placeholder CO2 capture cost"). **[cite-data]** |
 | 12 | The same graph serves all modes, with trucks restricted to road-enabled edges. | See [04-road-network.md](05-road-network.md) for how that set is defined. |
-| 13 | Impedance is applied by scope. | `eos_capex_only` applies the multiplier to CAPEX only. Fixed and variable OPEX use physical distance. The committed baseline, net-zero and sample policy scenarios select `all_km_dependent`; report the resolved scope with results. |
+| 13 | Impedance is applied by scope. | `eos_capex_only` applies the multiplier to CAPEX only. Fixed and variable OPEX use physical distance. The committed baseline and net-zero scenarios select this scope; report the resolved scope with results. |
 
 ## 11.6 Where the Temoa line falls for spatial information
 

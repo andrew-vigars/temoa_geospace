@@ -5,6 +5,8 @@ import json
 import math
 import re
 
+from geocanoe.config.model_config import normalize_pipeline_form
+
 
 def model_cases(settings):
     """Expand a model-based sensitivity recipe into distinct scenario records.
@@ -58,6 +60,16 @@ def model_cases(settings):
             doc['storage']['point_source_fraction'] = 0
         if requirement != 'minimum_cumulative_activity':
             doc['storage']['minimum_cumulative_activity'] = 0
+        costs = doc['pipeline_costs']
+        for key in ('capex', 'h2_fixed_om'):
+            if key + '_form' in costs:
+                costs[key + '_form'] = normalize_pipeline_form(costs[key + '_form'])
+            if costs.get(key + '_form') == 'linear':
+                costs[key + '_segments'] = settings['model']['pipeline_costs'][key + '_segments']
+        if 'penalty_profile' in costs and (
+            not doc['transport_modes']['pipelines_enabled'] or costs['impedance_scope'] == 'none'
+        ):
+            costs['penalty_profile'] = settings['model']['pipeline_costs']['penalty_profile']
         identity = json.dumps(doc, sort_keys=True)
         if identity in seen:
             continue

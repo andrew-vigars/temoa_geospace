@@ -43,7 +43,8 @@ Allowed scenario sections: `[time]`, `[finance]`, `[emissions]`, `[storage]`, `[
 | `storage.requirement` | `none` | Or an absolute cumulative target or included point-source fraction |
 | `basemap` | projected, 25 km | Must match a Silver basemap that was built |
 | `transport_modes` | roads and pipelines enabled; no individual exclusions | Master switches plus `disabled_technologies` |
-| `pipeline_costs.impedance_scope` | `none` | See chapter 6 |
+| `pipeline_costs.impedance_scope` | `eos_capex_only` | Weighted construction CAPEX; physical kilometres for fixed and variable OPEX |
+| `pipeline_costs.penalty_profile` | `literature_screening_v1` | Choose full or masked literature, Morgan, legacy, or control from the penalty registry |
 | `pipeline_costs.eos_stack_counts` | 1 per pipeline tech | See chapter 10 |
 
 Committed scenario TOMLs are `baseline` and `net_zero`; run variants, samples,
@@ -52,7 +53,7 @@ the positive point-source emissions actually retained after filtering and
 snapping; 75% is a run choice, not a default or a claim of whole-system net
 zero. Historical CO₂-stack variants were removed. The sweep directories now
 retain design documentation rather than active scenario TOMLs. `model.toml`
-defaults impedance to `none`, while the baseline uses `all_km_dependent`.
+and the baseline both default impedance to `eos_capex_only`.
 
 ## 12.3 The energy system (what Gold writes)
 
@@ -92,8 +93,9 @@ edges); `H2_TRUCK`, `CO2_TRUCK`, `METOH_TRUCK`, `GSL_TRUCK` (road-enabled edges)
 | `GSL_BACKUP` variable cost | `CostVariable`, demand nodes | Validated Silver province-period price, CAD2020/t gasoline (current common proxy 957.54) |
 | `ELC_GEN`, `CO2_CAP` investment | `CostInvest`, per node | Fixed 1,000 each |
 | `GSL_PLANT`, `METOH_PLANT`, `ELC_TRANS` investment | `cost_invest_eos`, analytic curves | Marginal cost per unit capacity `a · q^b` (b < 0, a learning/scale curve), so cumulative cost is `a/(b+1) · q^(b+1)` at each breakpoint |
-| Pipeline investment | `cost_invest_eos` | H2-derived curve, per-km, distance-scaled (chapter 10) |
-| Pipeline fixed and variable OPEX | `CostFixed`, `CostVariable` | H2-derived slopes × distance (chapter 10) |
+| Pipeline investment | `cost_invest` or `cost_invest_eos` | McCoy CO₂ and Transition Accelerator H₂, with H₂ proxies for liquid fuels. One charge per shared corridor. |
+| Pipeline fixed O&M | `cost_fixed` or H₂ `cost_fixed_eos` | One charge per shared corridor. [Pricing warnings and cost controls](../../pipeline-fixed-om-decision.md). |
+| Pipeline variable O&M | `cost_variable` | H₂ rate × selected distance, applied to flow in each direction. |
 | Truck variable cost | `CostVariable` | `intercept_cost_per_km + cost_per_km × distance` (0.01 per km) |
 | Truck investment | `CostInvest` | **Zero** on road-enabled edges |
 | Pipeline variable (legacy table) | `transport_techs.csv` | 0.0196 per km (pipelines now use the H2 layer instead) |
@@ -132,13 +134,13 @@ by the period length. Cumulative targets are divided by it.
 | 1 | One 25-year period and one annual representative year. Renewable Silver retains hourly and monthly diagnostics, but Gold encodes annual capacity factors only. | Weather variability informs annual energy availability, not hourly adequacy, ramps, storage dispatch or resource-demand coincidence. **[cite-method]** |
 | 2 | Conversion efficiencies and input splits are fixed constants in a CSV and in code. | Derivation (stoichiometry, plant data) is not recorded. E.g. `GSL_PLANT` hydrogen input of 200 per unit output and `H2_PLANT` efficiency of 0.0195. **[cite-data]** **[confirm]** units of each efficiency. |
 | 3 | Cost constants (`a`, `b`, 1,000, 50, 500,000, 0.01, 0.0052, 2.7896) are inherited from an earlier model and are mostly unsourced. | **[cite-data]** Each needs a source or an "unvalidated legacy" label. |
-| 4 | Renewable costs have an audited CAD2020 conversion and controlled H₂ engineering tables explicitly reproduce the workbook economic basis, but inherited legacy node, truck and analytic EOS costs remain incompletely labelled. | The shared converter fixes new renewable inputs, not every historical cost line. **[confirm]** the basis of inherited constants before system-cost comparisons. |
-| 5 | The discount rate and loan rate are both 3 %. | No sensitivity analysis is built in. **[cite-data]** |
-| 6 | `GSL_BACKUP` costs 500,000 per unit, as a penalty. | It serves as a slack technology, so demand is always satisfiable. Reported backup use indicates unmet synthetic supply. **[confirm]** |
+| 4 | Production pipeline and renewable inputs use the shared conversion policy. | Check legacy node, truck and plant units before comparing total costs. |
+| 5 | Discount and default loan rates both default to 3%. | Record each rate independently in sensitivities. |
+| 6 | Conventional gasoline uses the Silver delivered-price proxy. | Compare the achieved synthetic share with the scenario minimum. |
 | 7 | Trucks have zero investment and no fleet capacity limits. | Truck transport capacity is unconstrained apart from per-km variable cost. |
-| 8 | All four pipeline commodities share one cost curve (chapter 10). | |
+| 8 | CO₂ operating costs use H₂ proxies. | The McCoy line charge is deferred (chapter 10). |
 | 9 | The named `net_zero` scenario currently requires storage of 75% of included point-source emissions. | It is not a whole-system emissions cap, does not include prospective DAC, and does not by itself guarantee feasibility or net zero. |
-| 10 | `model.toml` and the committed baseline scenario disagree on `impedance_scope` (`none` vs `all_km_dependent`). | Baseline results include impedance on every km-dependent cost. Make this explicit wherever results are reported. |
+| 10 | `model.toml` and the committed baseline scenario select `eos_capex_only`. | Default results include geographic construction impedance on pipeline CAPEX only. Report the resolved scope and profile with results. |
 
 ## 12.7 Outputs
 

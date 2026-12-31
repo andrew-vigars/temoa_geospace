@@ -50,7 +50,7 @@ def validate_curve_pair(greenfield: pd.DataFrame, no_row: pd.DataFrame | None) -
     from geocanoe.schema.build import validate_h2_eos_template
     if no_row is None:
         raise ValueError("no_row_curve requires a prepared no-ROW EOS template")
-    validate_h2_eos_template(no_row)
+    validate_h2_eos_template(no_row, source_tech=greenfield["tech_or_group"].iloc[0])
     columns = ["segment", "capacity_lower", "capacity_upper"]
     a, b = (frame.sort_values("segment").reset_index(drop=True) for frame in (greenfield, no_row))
     if len(a) != len(b) or not np.allclose(a[columns], b[columns]):

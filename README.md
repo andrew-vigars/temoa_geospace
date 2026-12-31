@@ -125,7 +125,7 @@ The workflow currently supports:
 - shared CAD2020 currency and inflation conversion with versioned source data;
 - explicit carbon accounting with optional minimum-storage targets or
   atmospheric emissions prices;
-- controlled Python H2 pipeline engineering tables, workbook parity verification,
+- controlled Python H₂ and CO₂ engineering tables, H₂ workbook verification,
   and topology-independent greenfield/no-ROW curve fitting;
 - existing natural-gas route catalogs and shared-boundary corridor evidence for
   configurable ROW CAPEX policies;
@@ -224,7 +224,8 @@ Geospatial-CANOE/
 │       ├── config/                Build-profile parsing and validation
 │       ├── costs/
 │       │   └── pipelines/
-│       │       └── h2/            H2 pipeline capacity and cost models
+│       │       ├── h2/            Transition Accelerator hydrogen pipelines
+│       │       └── co2/           McCoy and Rubin carbon dioxide pipelines
 │       ├── emissions/             Facility-emissions preprocessing
 │       ├── execution/             Silver orchestration, single runs, and batches
 │       ├── geospatial/            Basemaps, impedance, adjacency, roads, connectivity
@@ -796,7 +797,8 @@ minimum_cumulative_activity = 0
 point_source_fraction = 0
 
 [pipeline_costs]
-impedance_scope = "none"
+impedance_scope = "eos_capex_only"
+penalty_profile = "literature_screening_v1"
 ```
 
 Every Gold build also selects one file from `registry/scenarios/`. A scenario
@@ -1273,7 +1275,7 @@ order:
 3. provincial gasoline-sales allocation to the selected proxies;
 4. emissions preprocessing;
 5. hydrogen-pipeline capacity-cost preprocessing;
-6. hydrogen-pipeline cost-model fitting;
+6. hydrogen-pipeline fitting and the separate CO₂ pipeline cost stage;
 7. study-area basemap construction;
 8. proxy-demand mapping onto every configured basemap resolution;
 9. Aboriginal Lands pipeline-impedance preprocessing;
@@ -1447,17 +1449,19 @@ values needed to interpret or reproduce the artifact. The final eight-character
 barcode is unique to each build invocation, so an otherwise identical rebuild is
 written beside earlier schemas instead of overwriting them.
 
-The current generalized pipeline assumption applies the processed
-hydrogen-pipeline capacity and cost representation to all pipeline technologies
-until commodity-specific pipeline cost layers are available. A scenario may
-apply the matching Silver edge-impedance multiplier to CAPEX only or to every
-kilometre-dependent pipeline cost table; physical graph distances remain
-unchanged. TEMOA v4's ``cost_invest`` and EOS ``cost_invest_eos`` tables
-may coexist when they encode different investment components. The current
-generated pipeline layer uses ``cost_invest_eos`` for its piecewise
-economies-of-scale CAPEX curve.
+Gold uses McCoy and Rubin for CO₂ investment and Transition Accelerator for
+H₂ investment. Methanol and gasoline use H₂ investment proxies. All four
+use H₂ variable O&M. Non-H₂ fixed costs still use a capacity-based proxy.
+Gold assigns investment and fixed costs to one direction of a shared
+corridor and charges variable costs on actual directional flow.
 
-### Existing natural-gas ROW and controlled H2 costs
+The [pipeline cost controls](docs/pipeline-fixed-om-decision.md) cover
+linear and piecewise-linear investment, H₂ fixed O&M and pre-stack segment
+counts. The default projected grid is 25 km. For the completed 30 km
+provincial run, use the paired [benchmark inputs](docs/benchmarks/pipeline-eos/index.md).
+See the [pipeline work plan](docs/pipeline-model-work.md) for open assumptions.
+
+### Existing natural-gas ROW and controlled pipeline costs
 
 The sample build profile enables GEM pipeline evidence. Bronze verifies the
 tracked source package; Silver catalogs eligible source parts and flags existing
@@ -1660,7 +1664,9 @@ flows are present, and validates worksheet dimensions against Excel limits. If
 `PipelineCapacitySummary` worksheet. That derived table reports installed
 capacity, the original one-curve EoS capacity, and their ratio as a fractional
 `eos_pipeline_count` (for example, `2.7`). Reverse transport orientations are
-canonicalized before capacity is counted.
+canonicalized before capacity is counted. The ratio measures capacity in units
+of one full design. The pipeline map shows links with reported flow, so its
+count can be smaller than the count of installed corridors.
 
 ### Interactive mapping
 
@@ -1711,7 +1717,7 @@ silver preprocessing
     ├── legacy inputs
     ├── emissions
     ├── verified prepared H2 greenfield/no-ROW cost observations
-    ├── H2 pipeline cost models
+    ├── H₂ and CO₂ pipeline cost models
     ├── basemaps
     ├── gasoline proxy allocation and basemap mapping
     ├── Aboriginal Lands, population, and NHN impedance evidence
@@ -1789,7 +1795,7 @@ The current transport infrastructure formulation uses piecewise capacity-cost se
 - pipeline routing follows candidate graph corridors with configurable
   Aboriginal Lands, population-density, and hydrography cost impedance rather
   than least-cost pathfinding over a continuous routing surface;
-- the current generalized pipeline cost layer is based on hydrogen-pipeline data;
+- CO₂ operating costs and liquid-fuel pipeline costs still use H₂ proxies;
 - national renewable profiles currently represent one configured ERA5 weather
   year rather than a long-term climatology or multi-weather-year ensemble;
 - renewable capacity estimates use scenario-level deployment-density and land-
@@ -1811,7 +1817,7 @@ The current transport infrastructure formulation uses piecewise capacity-cost se
 
 Priority extensions include:
 
-- commodity-specific CO₂, hydrogen, fuel, and natural-gas pipeline cost models;
+- CO₂ line charges and dedicated fuel and natural-gas pipeline models;
 - geological CO₂ injectivity and rate constraints, offshore storage, DAC,
   BECCS, and additional carbon-management pathways;
 - rail and marine transport, physical reuse of existing gas pipelines, and

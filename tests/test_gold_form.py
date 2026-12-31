@@ -145,6 +145,33 @@ def test_ui_defaults_to_model_and_previews_without_building(monkeypatch, tmp_pat
     window.withdraw()
     try:
         app = configurator(window, ROOT, ROOT / 'registry/model.toml')
+        assert app.variables['penalty_profile'].get() == 'literature_screening_v1'
+        assert {'literature_screening_v1', 'literature_screening_masked_v1'} <= set(app.field_widgets['penalty_profile'][0]['values'])
+        for field in ('penalty_profile', 'emissions_policy', 'storage_requirement', 'row_cost_model', 'row_penalty_policy'):
+            assert all(' + ' not in option for option in app.field_widgets[field][0]['values'])
+        app.variables['mode'].set('Sensitivity matrix')
+        for field in ('penalty_profile', 'emissions_policy', 'storage_requirement', 'row_cost_model', 'row_penalty_policy'):
+            assert any(' + ' in option for option in app.field_widgets[field][0]['values'])
+        app.variables['penalty_profile'].set('legacy_reference_v1 + morgan_screening_v1')
+        _, penalty_cases = app.validated()
+        assert {case['document']['pipeline_costs']['penalty_profile'] for case in penalty_cases} == {
+            'legacy_reference_v1', 'morgan_screening_v1'
+        }
+        app.variables['emissions_policy'].set('none + emissions_price')
+        app.variables['storage_requirement'].set('none + minimum_point_source_fraction')
+        app.variables['row_cost_model'].set('no_row_curve + multiplier')
+        app.variables['row_penalty_policy'].set('retain + override')
+        app.variables['mode'].set('Single scenario')
+        assert app.variables['penalty_profile'].get() == 'legacy_reference_v1'
+        assert app.variables['emissions_policy'].get() == 'none'
+        assert app.variables['storage_requirement'].get() == 'none'
+        assert app.variables['row_cost_model'].get() == 'no_row_curve'
+        assert app.variables['row_penalty_policy'].get() == 'retain'
+        for field in ('penalty_profile', 'emissions_policy', 'storage_requirement', 'row_cost_model', 'row_penalty_policy'):
+            assert all(' + ' not in option for option in app.field_widgets[field][0]['values'])
+        assert app.variables['impedance'].get() == 'eos_capex_only'
+        _, default_cases = app.validated()
+        assert default_cases[0]['document']['pipeline_costs']['impedance_scope'] == 'eos_capex_only'
         assert app.variables['row_cost_model'].get() == 'no_row_curve'
         app.variables['row_penalty_policy'].set('override')
         _, row_cases = app.validated()
@@ -391,3 +418,21 @@ def test_registered_workflow_command_loads_outside_repository(tmp_path):
         capture_output=True, text=True, check=True,
     )
     assert "--tab {silver,gold,temoa}" in result.stdout
+
+
+def test_pipeline_forms_sweep_only_active_segment_counts():
+    values, template = inputs()
+    values.update(disabled='', shares='0', emissions_policy='none',
+                  capex_form='linear + piecewise-linear', h2_fixed_om_form='linear + piecewise-linear',
+                  capex_segments='3,5', h2_fixed_om_segments='2,4')
+    cases = list(model_cases(recipe_from_form(values, template)))
+    assert len(cases) == 9
+    def active(costs, key):
+        return costs[key + '_segments'] if costs[key + '_form'] == 'piecewise-linear' else 0
+    policies = [case['document']['pipeline_costs'] for case in cases]
+    assert {(active(p, 'capex'), active(p, 'h2_fixed_om')) for p in policies} == {
+        (a, b) for a in (0, 3, 5) for b in (0, 2, 4)
+    }
+    values.update(capex_segments='1')
+    with pytest.raises(ValueError, match='capex_segments'):
+        recipe_from_form(values, template)

@@ -14,6 +14,17 @@ BASELINE_SCENARIO_PATH = (
 )
 
 
+def test_legacy_pipeline_forms_load_as_piecewise_linear(tmp_path):
+    scenario = tmp_path / "legacy.toml"
+    scenario.write_text(
+        '[scenario]\nid = "legacy"\n[pipeline_costs]\n'
+        'capex_form = "concave"\nh2_fixed_om_form = "concave"\n',
+        encoding="utf-8",
+    )
+    costs = load_model_config(MODEL_CONFIG_PATH, scenario).pipeline_costs
+    assert costs.capex_form == costs.h2_fixed_om_form == "piecewise-linear"
+
+
 def test_scenario_can_disable_individual_transport_technologies(tmp_path: Path) -> None:
     scenario = tmp_path / "local_h2.toml"
     scenario.write_text(
@@ -57,7 +68,9 @@ def test_committed_model_registry_is_single_period_2025_to_2050() -> None:
     assert config.transport_modes.roads_enabled is True
     assert config.transport_modes.pipelines_enabled is True
     assert config.transport_modes.transmission_enabled is False
-    assert config.pipeline_costs.impedance_scope == "all_km_dependent"
+    assert config.pipeline_costs.impedance_scope == "eos_capex_only"
+    assert load_model_config(MODEL_CONFIG_PATH).pipeline_costs.impedance_scope == "eos_capex_only"
+    assert config.pipeline_costs.penalty_profile == "literature_screening_v1"
     assert config.pipeline_costs.eos_stack_counts == {
         "CO2_PIPE": 1,
         "GSL_PIPE": 1,
@@ -278,7 +291,7 @@ def test_model_registry_rejects_invalid_pipeline_impedance_scope(
     path = tmp_path / "invalid-pipeline-scope.toml"
     path.write_text(
         source.replace(
-            'impedance_scope = "none"',
+            'impedance_scope = "eos_capex_only"',
             'impedance_scope = "capex_and_magic"',
             1,
         ),
@@ -287,6 +300,18 @@ def test_model_registry_rejects_invalid_pipeline_impedance_scope(
 
     with pytest.raises(ValueError, match="impedance_scope"):
         load_model_config(path)
+
+
+def test_penalty_profile_overlay_works_with_older_model_registry(tmp_path: Path) -> None:
+    source = MODEL_CONFIG_PATH.read_text(encoding="utf-8")
+    model_path = tmp_path / "old-model.toml"
+    model_path.write_text(source.replace('penalty_profile = "literature_screening_v1"\n', ""), encoding="utf-8")
+    scenario_path = tmp_path / "morgan.toml"
+    scenario_path.write_text(
+        '[scenario]\nid = "morgan"\n[pipeline_costs]\npenalty_profile = "morgan_screening_v1"\n',
+        encoding="utf-8",
+    )
+    assert load_model_config(model_path, scenario_path).pipeline_costs.penalty_profile == "morgan_screening_v1"
 
 
 def test_scenario_overrides_one_pipeline_eos_stack_count(

@@ -166,12 +166,12 @@ disabled_technologies = []
 #
 # Supported scopes:
 #   "none"             - physical distance for all pipeline costs;
-#   "etl_capex_only"   - weighted distance for ETLSegment CAPEX only;
-#   "all_km_dependent" - weighted distance for ETLSegment CAPEX, fixed OPEX,
+#   "eos_capex_only"   - weighted distance for pipeline CAPEX only;
+#   "all_km_dependent" - weighted distance for pipeline CAPEX, fixed OPEX,
 #                        and variable OPEX.
 #
 [pipeline_costs]
-impedance_scope = "all_km_dependent"
+impedance_scope = "eos_capex_only"
 
 [pipeline_costs.eos_stack_counts]
 CO2_PIPE = 1

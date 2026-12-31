@@ -7,7 +7,7 @@ additional entries in this sweep set.
 
 All overlays enable `emissions.policy = "emissions_price"`, including target
 runs with zero price. They use 2025-2050, a projected 25 km basemap, pipelines
-enabled, `all_km_dependent` pipeline impedance, five `CO2_PIPE` EOS curves, and
+enabled, the model's default `eos_capex_only` pipeline impedance, five `CO2_PIPE` EOS curves, and
 one curve for each other pipeline technology. These are capacity-cost curves,
 not five discrete pipelines. Legacy gasoline is disabled. Backup gasoline
 remains available and is reported separately, with no emissions price.

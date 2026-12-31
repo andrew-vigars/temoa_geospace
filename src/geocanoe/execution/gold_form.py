@@ -5,6 +5,8 @@ from copy import deepcopy
 import math
 import re
 
+from geocanoe.config.model_config import normalize_pipeline_form
+
 
 def validate_model_structure(document, defaults, *, allow_scenario=False):
     """Reject documents that do not follow the Gold model's table structure.
@@ -163,6 +165,12 @@ def recipe_from_form(values, template):
                       ('impedance', 'pipeline_costs.impedance_scope')]:
         assign(path, [model['pipeline_costs']['impedance_scope']] if key == 'impedance' and not values['pipelines']
                else values[key].split(' + '))
+    penalty_default = model['pipeline_costs'].get('penalty_profile', 'legacy_reference_v1')
+    active_penalties = values['pipelines'] and any(
+        scope != 'none' for scope in axes.get('pipeline_costs.impedance_scope', [model['pipeline_costs']['impedance_scope']])
+    )
+    assign('pipeline_costs.penalty_profile',
+           values.get('penalty_profile', penalty_default).split(' + ') if active_penalties else [penalty_default])
     start, end = integer(values['start'], 'Start year'), integer(values['end'], 'End year')
     if end <= start:
         raise ValueError('End year must be after start year.')
@@ -175,6 +183,19 @@ def recipe_from_form(values, template):
         path = f'pipeline_costs.eos_stack_counts.{tech.upper()}_PIPE'
         assign(path, [integer(s.strip(), key) for s in values[key].split(',')] if values['pipelines']
                else [model['pipeline_costs']['eos_stack_counts'][f'{tech.upper()}_PIPE']])
+    for key, default, count in [('capex', 'piecewise-linear', 5), ('h2_fixed_om', 'linear', 3)]:
+        form = key + '_form'
+        segments = key + '_segments'
+        costs = model['pipeline_costs']
+        fallback_form = costs.get(form, default)
+        forms = values.get(form, fallback_form).split(' + ') if values['pipelines'] else [fallback_form]
+        forms = list(dict.fromkeys(map(normalize_pipeline_form, forms)))
+        if any(v not in ('linear', 'piecewise-linear') for v in forms):
+            raise ValueError(f'{form}: choose linear or piecewise-linear')
+        assign('pipeline_costs.' + form, forms)
+        prior = costs.get(segments, count)
+        choices = [integer(s.strip(), segments, 2) for s in str(values.get(segments, prior)).split(',')] if values['pipelines'] and 'piecewise-linear' in forms else [prior]
+        assign('pipeline_costs.' + segments, choices)
     for key, fallback in [('row_cost_model', 'none'), ('row_penalty_policy', 'retain')]:
         assign(f'pipeline_costs.{key}', values.get(key, model['pipeline_costs'].get(key, fallback)).split(' + '))
     multipliers = numbers(values.get('row_capex_multiplier', str(model['pipeline_costs'].get('row_capex_multiplier', 0.7))), 'ROW CAPEX multiplier')

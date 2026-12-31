@@ -47,9 +47,9 @@ which tests that units are present, parseable and in a plausible category.
 | `ELC_GEN`, `CO2_CAP` investment | not labelled | 1,000 | `CostInvest` | Fixed constant |
 | Truck variable cost | `M$/unit` | 0.01 per km (+ intercept) | `CostVariable` | Currency and basis unstated |
 | Electricity transmission | not labelled | 0.0052 per km + 2.7896 | `CostVariable`, `cost_invest_eos` | Currency and basis unstated |
-| Pipeline CAPEX | CAD 2020 per km (in the template), scaled to link cost | from fitted curve | `cost_invest_eos` | Currency year 2020, Canadian dollars |
-| Pipeline fixed OPEX | `CAD2020/(t capacity/year)` per km | from linear fit | `CostFixed` | Per unit of installed capacity |
-| Pipeline variable OPEX | `CAD2020/t` per km | from linear fit | `CostVariable` | Per unit of activity |
+| Pipeline CAPEX | CAD2020 per t/year for linear rates or CAD2020 total at EOS bounds | distance-scaled | `cost_invest` or `cost_invest_eos` | One orientation per corridor |
+| Pipeline fixed OPEX | CAD2020/year per t/year for linear rates or CAD2020/year at EOS bounds | distance-scaled | `cost_fixed` or H₂ `cost_fixed_eos` | Installed capacity, one orientation |
+| Pipeline variable OPEX | CAD2020/t after distance scaling | H₂ slope | `cost_variable` | Directional throughput |
 | Plant and transmission EOS CAPEX | not labelled | analytic `a · q^b` curves | `cost_invest_eos` | Parameters inherited |
 | Renewable CAPEX and fixed O&M | CAD2020 dollars per MW and CAD2020 dollars per MW-year | selected ATB 2025 rows | `CostInvest`, `CostFixed` | USD2023 is converted by the shared economic policy; selected rows and conversion basis are checksummed |
 
@@ -61,9 +61,9 @@ Whether the node costs, truck costs and pipeline costs are in the same currency 
 - `registry/economics.toml` declares **CAD2020 dollars** as the target for supported conversions: source-year FX first, then the Canadian GDP implicit price index.
 - Renewable ATB costs use that converter and preserve source rows, factors and provenance in the Silver contract and Gold manifest.
 - Pipeline costs use controlled Python engineering observations in **CAD2020**;
-  the default `workbook_reproduction` mode explicitly reproduces the pinned
-  workbook's exchange rate and GDP ratios. The optional `shared_policy` mode
-  uses the common converter and intentionally changes workbook parity. No
+  the default `shared_policy` mode uses the common converter. The separate
+  `h2_pipeline_workbook.toml` profile reproduces the pinned workbook's
+  exchange rate and GDP ratios for validation. No
   second conversion is applied to prepared observations. See the
   [engineering model](../../h2-pipeline-engineering-model.md).
 - The source of the LCOE currency (CAD or USD, which year) is not recorded ([9](09-emissions-and-site-inputs.md)).

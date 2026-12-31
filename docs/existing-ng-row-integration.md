@@ -5,16 +5,17 @@ ROW does not add edges, infer pipeline capacity, or change the NRN workflow.
 
 ## Controlled cost model
 
-`data_files/models/cost_models/transport/h2_pipeline.toml` holds the engineering
-assumptions. Explicit model preparation writes fixed CSVs and a checksum manifest
-under its `prepared/<config-sha256-prefix>/` directory. This is a maintained model
-input, not a scraped Bronze dataset.
+The H₂ and CO₂ configurations under `data_files/models/cost_models/transport/`
+have separate greenfield and no-ROW observations in `prepared/current/h2/`
+and `prepared/current/co2/`. Git excludes these generated directories.
+Prepare both from the repository root before the first Silver build.
 
 ```powershell
-.venv/Scripts/python.exe -m geocanoe.costs.pipelines.h2.engineering --prepare-model
+.venv/Scripts/python.exe -m geocanoe.costs.pipelines.prepare
 ```
 
-Silver C1 verifies and incorporates those observations. C2 independently fits
+The CO₂ Silver stage prepares its own cost bundle for McCoy and Rubin.
+For H₂, Silver C1 verifies and incorporates those observations. C2 independently fits
 greenfield and no-ROW EOS templates on the same capacity grid and binds them to
 their inputs in `h2_cost_models_manifest.json`. Gold rejects changed or mixed
 cost files. Excel remains an independent numerical reference: 507 comparisons
@@ -111,15 +112,15 @@ The committed model defaults to `no_row_curve` and `retain`. Existing
 The multiplier is used only in `multiplier` mode. The override sensitivity removes
 all spatial penalties from eligible ROW **CAPEX**; it leaves the selected OPEX
 impedance policy intact. Curve capacity bounds, zero-build origin, stacking and
-canonical investment orientation are unchanged. The generalized H2 cost assumption
-still applies to other pipeline commodities; `row_technologies` can restrict it.
+canonical investment orientation are unchanged. CO₂ uses McCoy and Rubin. Gasoline and methanol use the H₂
+investment proxy. `row_technologies` restricts eligibility for savings.
 
 Committed example overlays are `registry/scenarios/existing-ng-row.toml` (retained
 penalties) and `registry/scenarios/row-override.toml` (override sensitivity).
 Gold manifests include the policy, source evidence and cost bundle checksums.
 
 Configure workflow exposes the source filters in **Silver construction**, a
-**Prepare H2 model CSVs** action, and all four Gold ROW fields in **Gold scenario
+**Prepare pipeline CSVs** action, and all four Gold ROW fields in **Gold scenario
 settings → pipeline_costs**. `retain + override` produces a sensitivity matrix;
 numeric multiplier lists likewise become axes. Saving and reloading uses the
 ordinary TOML workflow.

@@ -46,6 +46,11 @@ SCENARIO_ID_PATTERN = re.compile(
 )
 
 
+def normalize_pipeline_form(value):
+    """Read legacy scenario and matrix settings using the current form name."""
+    return "piecewise-linear" if value == "concave" else value
+
+
 def validate_row_cost_options(raw: dict) -> dict:
     """Normalize the independent ROW savings and spatial-penalty policies.
 
@@ -186,6 +191,11 @@ class ModelPipelineCostsConfig:
 
     impedance_scope: str
     eos_stack_counts: dict[str, int]
+    capex_form: str = "piecewise-linear"
+    capex_segments: int = 5
+    h2_fixed_om_form: str = "linear"
+    h2_fixed_om_segments: int = 3
+    penalty_profile: str = "legacy_reference_v1"
     row_cost_model: str = "none"
     row_penalty_policy: str = "retain"
     row_capex_multiplier: float = 0.7
@@ -370,6 +380,9 @@ def load_model_config(
     require_table(raw, "transport_modes").setdefault("disabled_technologies", [])
     require_table(raw, "transport_modes").setdefault("transmission_enabled", False)
     require_table(raw, "storage").setdefault("point_source_fraction", 0.0)
+    require_table(raw, "pipeline_costs").setdefault("penalty_profile", "legacy_reference_v1")
+    for field in ("capex_form", "capex_segments", "h2_fixed_om_form", "h2_fixed_om_segments"):
+        raw["pipeline_costs"].setdefault(field, getattr(ModelPipelineCostsConfig, field))
     raw.setdefault("synthetic_gasoline", {"minimum_national_share": 0.0})
     raw.setdefault("conventional_gasoline", {"silver_config": "config/canoe_fuel/silver.toml"})
 
@@ -484,7 +497,14 @@ def load_model_config(
             f"{sorted(SUPPORTED_PIPELINE_IMPEDANCE_SCOPES)}."
         )
     impedance_scope = impedance_scope_raw
+    penalty_profile = pipeline_costs_raw.get("penalty_profile", "legacy_reference_v1")
+    if not isinstance(penalty_profile, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", penalty_profile):
+        raise ValueError("[pipeline_costs].penalty_profile must be a named penalty registry profile.")
 
+    for key in ("capex_form", "h2_fixed_om_form"):
+        pipeline_costs_raw[key] = normalize_pipeline_form(pipeline_costs_raw[key])
+        if pipeline_costs_raw[key] not in ("linear", "piecewise-linear"):
+            raise ValueError(f"pipeline_costs.{key} must be linear or piecewise-linear")
     eos_stack_counts_raw = pipeline_costs_raw.get("eos_stack_counts")
     if not isinstance(eos_stack_counts_raw, dict):
         raise ValueError(
@@ -563,6 +583,11 @@ def load_model_config(
             **validate_row_cost_options(pipeline_costs_raw),
             impedance_scope=impedance_scope,
             eos_stack_counts=eos_stack_counts,
+            capex_form=pipeline_costs_raw["capex_form"],
+            capex_segments=require_int(pipeline_costs_raw, "capex_segments", "pipeline_costs", minimum=2),
+            h2_fixed_om_form=pipeline_costs_raw["h2_fixed_om_form"],
+            h2_fixed_om_segments=require_int(pipeline_costs_raw, "h2_fixed_om_segments", "pipeline_costs", minimum=2),
+            penalty_profile=penalty_profile,
         ),
         scenario=scenario,
         source_path=config_path,

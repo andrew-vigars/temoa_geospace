@@ -107,6 +107,10 @@ nav:
       - ERA5 previews: era5_previews.md
       - Shared cost conversion policy: economics.md
       - H2 pipeline engineering model: h2-pipeline-engineering-model.md
+      - CO2 pipeline engineering model: co2-pipeline-engineering-model.md
+      - Pipeline cost controls: pipeline-fixed-om-decision.md
+      - Pipeline work plan: pipeline-model-work.md
+      - Provincial pipeline benchmark: benchmarks/pipeline-eos/index.md
       - Existing natural-gas ROW: existing-ng-row-integration.md
       - Conventional fuel prices: canoe_fuel_silver.md
       - Synthetic gasoline scenarios: synthetic-gasoline-share.md

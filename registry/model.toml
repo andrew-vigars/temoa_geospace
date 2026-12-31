@@ -104,6 +104,12 @@ transmission_enabled = false
 disabled_technologies = []
 
 [pipeline_costs]
+# Shape controls apply before stacking. Segment counts include the zero-origin
+# interval and are inactive for linear costs. Variable O&M stays linear.
+capex_form = "piecewise-linear"
+capex_segments = 5
+h2_fixed_om_form = "linear"
+h2_fixed_om_segments = 3
 
 # Control whether the Silver pipeline cost-distance multiplier is applied to
 # pipeline costs. Physical graph distance is always retained unchanged.
@@ -113,7 +119,9 @@ disabled_technologies = []
 #                        cost_invest_eos) only;
 #   "all_km_dependent" - weight pipeline CAPEX tables plus fixed and variable
 #                        OPEX.
-impedance_scope = "none"
+impedance_scope = "eos_capex_only"
+# Select economic weights for the geographic evidence built in Silver.
+penalty_profile = "literature_screening_v1"
 
 # ROW modes: none, no_row_curve (component-derived), multiplier (sensitivity).
 # The multiplier is used only in multiplier mode; savings never stack.

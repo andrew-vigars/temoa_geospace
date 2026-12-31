@@ -12,12 +12,13 @@ Pipeline cost depends on both **distance** and **capacity**. Larger pipelines co
 capacity. This chapter fits cost functions to engineering data for hydrogen pipelines and converts them to a
 **piecewise-linear capacity-cost curve per kilometre** (economies of scale, "EOS") that Temoa can use.
 
-Currently this **one hydrogen-derived cost layer is applied to all four pipeline technologies** (H2, CO₂, methanol,
-gasoline). The code labels this a "temporary generalized pipeline cost-and-capacity assumption".
+Gold uses the [McCoy CO₂ baseline](../../co2-pipeline-engineering-model.md)
+for CO₂ investment. H₂ uses Transition Accelerator and supplies investment
+proxies for gasoline and methanol. [Annual CO₂ line charges remain deferred](../../pipeline-fixed-om-decision.md).
 
 ## 10.2 Source
 
-The default cost observations are calculated by the Python engineering model using
+The H₂ cost observations are calculated by the Python engineering model using
 `data_files/models/cost_models/transport/h2_pipeline.toml`, based on the Transition Accelerator pipeline and
 compression briefs (2021). The controlled workbook remains the pinned verification
 reference. [Source assumptions, discrepancies and verification](../../h2-pipeline-engineering-model.md)
@@ -58,30 +59,34 @@ workbook imports remain available for comparison; Excel is not needed at runtime
 
 Outputs: `h2_pipeline_cost_model_selection.csv`, `h2_pipeline_eos_template.csv`, `h2_pipeline_opex_coefficients.csv`.
 
+### CO₂ baseline (`co2_pipeline_costs`)
+
+Silver verifies the prepared McCoy and Rubin designs, selects case B at
+100 km and writes normalized observations, power fits, investment templates
+and per-line O&M in `co2_pipeline/`. Gold uses the CO₂ investment data.
+It retains proxy operating costs pending a separate decision on line charges.
+
 ## 10.4 How Gold uses the templates
 
-(See also [11-gold-technology-cost-scenario.md](12-gold-technology-cost-scenario.md).)
+(See also [Gold technology costs](12-gold-technology-cost-scenario.md).)
 
-1. **Stack** the curve `eos_stack_counts[tech]` times, end to end (`stack_pipeline_eos_template`), to raise the
-   capacity ceiling without adding an integer "pipeline count" decision. The sample baseline uses 1 curve for every
-   pipeline technology; CO₂ scenarios use 2 or 3 for `CO2_PIPE`.
-2. **Scale by distance.** For each candidate corridor and pipeline technology, per-km CAPEX bounds are multiplied by
-   the edge's CAPEX cost distance (physical or impedance-weighted, per `impedance_scope`; chapter 6).
-3. **Write** `cost_invest_eos` rows. Ordinary `cost_invest` rows for pipelines are removed to avoid double counting.
-4. **OPEX:** the linear slopes times the scope-selected distance become `CostFixed` and `CostVariable` rows. The
-   regression **intercepts are not encoded**, because Temoa multiplies `CostFixed` by installed capacity and `CostVariable` by
-   activity. The intercepts are retained in row notes.
+Gold verifies the Silver normalized observations and fits the selected form
+for greenfield and, when requested, no-ROW investment. It scales by route
+distance and applies each technology's stack count after choosing intervals.
+Investment and fixed O&M are encoded once per shared corridor. Variable O&M
+follows directional throughput. See the [Gold controls](../../pipeline-fixed-om-decision.md)
+for forms, defaults, segment counts, capacity limits and cost sources.
 
 ## 10.5 Assumptions and limitations
 
 | # | Assumption | Consequence |
 |---|---|---|
-| 1 | Hydrogen pipeline costs apply to CO₂, methanol and gasoline pipelines. | CO₂ (dense-phase, different materials and pressures), liquid fuels (different pumping) and H₂ differ greatly in real cost. Results for non-hydrogen pipelines are indicative only. **[cite-method]** **[cite-data]** |
-| 2 | Cost scales as a power law in capacity (CAPEX) and linearly (OPEX). | Fit quality should be reported per component (R², RMSE). **[cite-method]** |
-| 3 | The EOS curve is a 5-segment piecewise-linear approximation with log-spaced breakpoints. | Approximation error between breakpoints. Segment count trades fidelity against solve difficulty (more integer variables). **[cite-method]** |
+| 1 | H₂ operating proxies apply to other fuels. | CO₂ results exclude McCoy's annual line charge. |
+| 2 | Linear investment and H₂ fixed rates pass through zero. | Small designs may be underpriced. |
+| 3 | Piecewise-linear forms have independent segment counts. | More intervals increase the binary count. |
 | 4 | Capacity beyond the observed range is only reachable by stacking whole curves. | Extrapolates by repetition, not by modeled cost. |
-| 5 | CAPEX is scaled by distance linearly (per-km cost × km). | No terrain, diameter-dependent routing cost, or compression stations as separate items. |
-| 6 | OPEX intercepts are dropped. | The fixed-per-km offset is lost; only the slope remains. |
+| 5 | Per-km CAPEX scales with the selected cost distance. | Scope and eligible ROW treatment can change route ranking. |
+| 6 | Non-H₂ fixed O&M and all variable costs use H₂ slopes. | Gold omits those regression intercepts. H₂ fixed O&M has its own form. |
 | 7 | Costs are in CAD 2020 per km. | No escalation to the model year. Currency basis versus the other Temoa costs is not reconciled (chapter 9, assumption 8). **[confirm]** |
 | 8 | Truck technologies have zero investment cost on road-enabled edges. | Road construction is not modeled, and truck fleet capital is not represented. The README lists truck costs as incomplete. |
 
@@ -92,11 +97,13 @@ Column and sheet checks in C1, regression-array and monotonicity checks in C2, a
 
 ## 10.7 Controlled model preparation and existing ROW
 
-H2 engineering preparation is separate from acquisition and Silver. Use
-`python -m geocanoe.costs.pipelines.h2.engineering --prepare-model`, or **Prepare H2
-model CSVs** in configure workflow. The TOML and fixed, checksummed observations
-live under `data_files/models/cost_models/transport/`. C1 reads these observations;
-C2 fits greenfield and no-ROW curves. Excel is a verification fixture.
+After checkout, prepare both local bundles before Silver. Git excludes the
+generated tables and manifests. Use
+`python -m geocanoe.costs.pipelines.prepare` or **Prepare pipeline CSVs**
+in the Silver panel. Keep the manifests and CSVs under
+`data_files/models/cost_models/transport/prepared/current/` together.
+Excel is a verification fixture. The [benchmark](../../benchmarks/pipeline-eos/index.md)
+records the settings used for a completed Gold solve.
 
 Gold's `row_cost_model = "no_row_curve"` selects the component-derived no-ROW
 CAPEX curve on eligible existing-NG corridors. `row_penalty_policy = "retain"`
