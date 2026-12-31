@@ -44,7 +44,7 @@ SECTION_NOTES = {
     'gasoline_demand': 'Sales year fixes the demand evidence year. Density converts litres of gasoline to tonnes; it is not a demand-growth assumption.',
     'gasoline_demand.proxies': 'Bronze uses 2021 StatCan population-centre boundaries, not a municipal city list: centres have at least 1,000 people and 400 people/km². Official classes are small (1,000–29,999), medium (30,000–99,999), and large (100,000+). Selection uses PCCLASS, not an exact population count, so only cutoffs 1,000 / 30,000 / 100,000 are supported. DA-derived population estimates rank candidates; they do not redefine these classes.\nPopulation threshold selects qualifying classes. Supply anchors plus fill applies the candidate cutoff only to extra fill hubs; registered anchors and largest-centre fallbacks can fall below it. If no centre qualifies in a jurisdiction, its largest centre is retained.\nSelected centres are demand proxies at polygon representative points, not verified terminals. Rural areas do not become candidate hubs but their DA demand is assigned to the nearest selected hub within the same jurisdiction by straight-line distance. Provincial sales are allocated by assigned population, then concentrated in the hubs’ grid cells; multiple hubs can map to one cell. More hubs therefore need not mean more demand cells.',
     'gasoline_demand.proxies.additional_hubs': 'Counts are additional hubs beyond registered anchors or the jurisdiction fallback, not total hub counts. Zero adds no extra hubs. Use with supply anchors plus fill; nonzero counts are invalid with population threshold.',
-    'pipeline_impedance': 'Select a versioned penalty profile from the registry. These are routing-cost assumptions, not physical exclusions; enabling evidence does not validate its penalty weights.',
+    'pipeline_impedance': 'Build geographic evidence for Gold pipeline penalties. The Silver preview profile controls the legacy evidence maps only; choose economic penalty profiles independently in Gold.',
     'hydrography': 'Polygon and line evidence are separate geometry families. Permanency filters describe source classifications; unknown does not mean dry or absent.',
     'hydrography.polygons': 'Polygons represent waterbody footprints. Selected classes and area thresholds determine which waterbodies enter the area-based impedance evidence. The sample retains lakes of at least 50 km².',
     'hydrography.polygons.minimum_source_area_km2': 'Area thresholds are km² of the complete source feature before clipping to the study area, not the remaining clipped area.',
@@ -152,7 +152,7 @@ class SilverPanel(ttk.Frame):
         bar.pack(fill='x', pady=6)
         for label, command in [('Load profile…', self.load), ('Save profile', self.save),
                                ('Validate inputs', lambda: self.start(True)), ('Build Silver', lambda: self.start(False)),
-                               ('Prepare H2 model CSVs', lambda: self.start(False, prepare_model=True))]:
+                               ('Prepare pipeline CSVs', lambda: self.start(False, prepare_model=True))]:
             button = ttk.Button(bar, text=label, command=command)
             button.pack(side='left', padx=(0, 8))
             self.actions.append(button)
@@ -302,6 +302,8 @@ class SilverPanel(ttk.Frame):
                     caption.bind('<MouseWheel>', self.wheel)
             row = group.grid_size()[1]
             title = key.upper() if prefix == ('gasoline_demand', 'proxies', 'additional_hubs') else key.replace('_', ' ').capitalize()
+            if path == ('pipeline_impedance', 'penalty_profile'):
+                title = 'Silver evidence preview profile'
             label = ttk.Label(group, text=title)
             label.grid(row=row, column=0, sticky='w', padx=(0, 18), pady=3)
             label.bind('<MouseWheel>', self.wheel)
@@ -509,7 +511,7 @@ class SilverPanel(ttk.Frame):
         """Launch input validation, a Silver build or explicit H2-table preparation.
 
         ``validate_only`` selects validation instead of construction;
-        ``prepare_model=True`` substitutes the controlled H2 preparation command.
+        ``prepare_model=True`` substitutes the controlled H2 and CO2 preparation command.
         Require valid saved profile text, run the selected subprocess in a worker,
         and enqueue logs/completion. Errors are shown in the UI. It returns without
         waiting; ``poll`` completes the state transition and ``cancel`` can stop it.
@@ -529,9 +531,9 @@ class SilverPanel(ttk.Frame):
             label = 'Silver input validation' if validate_only else 'Silver build'
             if prepare_model:
                 model_config = self.fields[('h2_pipeline_costs', 'model_config')][0].get()
-                command = [sys.executable, '-m', 'geocanoe.costs.pipelines.h2.engineering',
-                           '--config', model_config, '--prepare-model']
-                label = 'H2 controlled model preparation'
+                command = [sys.executable, '-m', 'geocanoe.costs.pipelines.prepare',
+                           '--h2-config', model_config]
+                label = 'H2 and CO2 controlled model preparation'
             self.job = job = WorkflowProcess()
             self.busy = True
             self.set_busy(self.external_busy)

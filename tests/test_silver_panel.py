@@ -89,7 +89,8 @@ def test_categories_preserve_profiles_and_road_selection_is_exclusive(tmp_path):
         penalty_path = ('pipeline_impedance', 'penalty_profile')
         penalty_widget, _ = panel.path_controls[penalty_path][0]
         assert set(penalty_widget.cget('values')) == {
-            'legacy_reference_v1', 'morgan_screening_v1', 'no_penalties'
+            'legacy_reference_v1', 'morgan_screening_v1', 'no_penalties',
+            'literature_screening_v1', 'literature_screening_masked_v1'
         }
         penalty_widget.set('morgan_screening_v1')
         assert tomllib.loads(panel.text())['pipeline_impedance']['penalty_profile'] == 'morgan_screening_v1'

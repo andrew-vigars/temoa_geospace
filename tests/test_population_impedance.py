@@ -51,6 +51,12 @@ def test_morgan_screening_uses_provisional_high_population_band() -> None:
     assert classified["configured_factor"].tolist() == [0.0, 0.0, 1.0, 1.0]
 
 
+def test_literature_density_thresholds() -> None:
+    penalty = PipelinePenaltyRegistry().get_layer("literature_screening_v1", "population_exposure")
+    values = pd.Series([0, 249.9, 250, 500, 2000, 4000, 4000.1])
+    assert classify_population_density(values, penalty.bands).configured_factor.tolist() == [0, 0, .3, 1, 3, 3, 98]
+
+
 def test_da_density_is_clipped_to_population_centres_and_audited() -> None:
     das = gpd.GeoDataFrame(
         {
@@ -115,3 +121,13 @@ def test_da_density_is_clipped_to_population_centres_and_audited() -> None:
     assert routed.loc[0, "population_exposure_intersection_km"] == pytest.approx(0.01)
     assert routed.loc[0, "population_exposure_penalty_km"] == pytest.approx(0.00465)
     assert routed.loc[0, "effective_distance_km"] == pytest.approx(0.01465)
+
+    registry = PipelinePenaltyRegistry()
+    for name, area in [("literature_screening_v1", 200), ("literature_screening_masked_v1", 100)]:
+        features, _ = build_population_exposure(
+            das, population, centres, jurisdictions=("ON",), output_crs="EPSG:3347",
+            penalty=registry.get_layer(name, "population_exposure"), build_id="test",
+            study_area="ontario", penalty_profile=name,
+        )
+        assert features.geometry.area.sum() == area
+        assert features.configured_factor.eq(1.0).all()

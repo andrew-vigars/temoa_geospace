@@ -38,7 +38,7 @@ def test_committed_sample_build_profile_loads() -> None:
     )
     assert config.hydrography.lines.enabled is False
     assert config.pipeline_impedance.enabled is True
-    assert config.pipeline_impedance.penalty_profile == "legacy_reference_v1"
+    assert config.pipeline_impedance.penalty_profile == "literature_screening_v1"
     assert config.gasoline_demand.sales_year == 2024
     assert config.gasoline_demand.proxies.strategy == "population_threshold"
     assert config.gasoline_demand.proxies.minimum_population == 100_000

@@ -163,6 +163,8 @@ class PipelinePenaltyRegistry:
                 if method == "population_density_band_factor":
                     density_field = _string(layer_raw, "density_field", label)
                     spatial_scope = _string(layer_raw, "spatial_scope", label)
+                    if spatial_scope not in {"statcan_population_centres", "statcan_full_da"}:
+                        raise ValueError(f"{label}.spatial_scope is not a supported DA coverage scope.")
                     bands_raw = layer_raw.get("bands")
                     if not isinstance(bands_raw, list) or not bands_raw:
                         raise ValueError(f"{label}.bands must be a non-empty list.")

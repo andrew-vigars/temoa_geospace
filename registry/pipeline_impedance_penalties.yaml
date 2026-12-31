@@ -65,13 +65,14 @@ profiles:
         scalar: 9.0
         evidence:
           status: legacy_model_assumption_unvalidated
-          citation: Hydrogen_Project_Final legacy routing model
-          publication_year: null
+          citation: Wei (2026), Evaluating Environmental and Economic Trade-offs in Centralized and Decentralized Hydrogen Production, MSc thesis, p. 67; Hydrogen_Project_Final legacy routing model
+          publication_year: 2026
           url: null
           note: >-
             One kilometre intersecting the layer adds nine equivalent kilometres,
-            for a total cost-distance contribution of ten kilometres. Replace or
-            add a named profile when a defensible literature estimate is adopted.
+            for a total cost-distance contribution of ten kilometres. Wei used
+            reserve avoidance to discourage candidate routes, not as a measured
+            construction cost. Retained here for reproducibility.
       nhn_waterbodies:
         enabled: true
         source_id: nrcan_nhn_hhyd_national_en
@@ -79,14 +80,15 @@ profiles:
         scalar: 9.0
         evidence:
           status: legacy_model_assumption_unvalidated
-          citation: Hydrogen_Project_Final legacy routing model waterbody assumption
-          publication_year: null
+          citation: Wei (2026), MSc thesis, p. 67; Hydrogen_Project_Final legacy routing model waterbody assumption
+          publication_year: 2026
           url: null
           note: >-
             One kilometre through a selected NHN waterbody adds nine equivalent
             kilometres, for ten total cost-distance kilometres. This applies only
             to polygonal waterbodies selected by the Silver hydrography profile;
-            watercourse lines require a separate crossing or width model.
+            watercourse lines require a separate crossing or width model. Wei's
+            tenfold factor was applied to route finding, not final reported costs.
       population_exposure:
         enabled: true
         source_id: statcan_2021_da_population_density_inputs
@@ -101,14 +103,16 @@ profiles:
           - {name: above_1199, minimum: 1199, minimum_inclusive: false, maximum: null, factor: 0.82}
         evidence:
           status: legacy_model_assumption_unvalidated
-          citation: Hydrogen_Project_Final legacy residential routing model
-          publication_year: null
+          citation: Wei (2026), MSc thesis, pp. 67-68, Table 2.12; CSA Z662:23 Table 4.2
+          publication_year: 2026
           url: null
           note: >-
             Population density is joined to 2021 dissemination-area polygons and
             clipped to the 2021 Statistics Canada population-centre footprint.
             The four factors reproduce the legacy density thresholds, but the
-            values are not yet literature-validated Canadian routing penalties.
+            factors originate in inverse CSA location factors for gas pipe wall
+            thickness. Wei used them as approximate cost and emission factors;
+            the density thresholds and translation into installed CAPEX are modelling assumptions.
 
   morgan_screening_v1:
     description: >-
@@ -126,7 +130,7 @@ profiles:
           status: provisional_morgan_screening_unweighted
           citation: Morgan, Guinan, and Sheriff (2023), FECM/NETL CO2 Transport Cost Model
           publication_year: 2023
-          url: null
+          url: https://www.netl.doe.gov/projects/files/FECMNETLCO2TransportCostModel2023DescriptionandUsersManual_072623.pdf
           note: >-
             The Morgan screening reference does not assign an Aboriginal Lands
             multiplier. The evidence remains available for audit but is unweighted.
@@ -139,7 +143,7 @@ profiles:
           status: provisional_morgan_screening_unweighted
           citation: Morgan, Guinan, and Sheriff (2023), FECM/NETL CO2 Transport Cost Model
           publication_year: 2023
-          url: null
+          url: https://www.netl.doe.gov/projects/files/FECMNETLCO2TransportCostModel2023DescriptionandUsersManual_072623.pdf
           note: >-
             The reported wetland ratio is not applied to NHN lakes. Wetland
             raster exposure and river-width treatment remain deferred.
@@ -159,9 +163,81 @@ profiles:
           status: provisional_morgan_screening_unvalidated
           citation: Morgan, Guinan, and Sheriff (2023), Section 4, Exhibit 4-4
           publication_year: 2023
-          url: null
+          url: https://www.netl.doe.gov/projects/files/FECMNETLCO2TransportCostModel2023DescriptionandUsersManual_072623.pdf
           note: >-
             Morgan reports a high-population construction-cost ratio of 2.0
             relative to flat dry terrain. The active existing-engine subset uses
             the legacy top density threshold (>1199 persons/km2) as a provisional
             classifier and converts 2.0 total cost to a 1.0 added-distance factor.
+
+  literature_screening_v1:
+    description: >-
+      Literature-based construction CAPEX screening using full Statistics Canada
+      dissemination areas and HyTROM water and population multipliers. River and
+      wetland factors are deferred until their spatial evidence is implemented.
+    layers: &literature_layers
+      aboriginal_lands:
+        enabled: false
+        source_id: nrcan_aboriginal_lands_national_en
+        penalty_method: additional_distance_factor
+        scalar: 0.0
+        evidence:
+          status: unweighted_no_calibrated_cost
+          citation: Wei (2026), MSc thesis, pp. 67-68; HyTROM supplementary note 1.2.1
+          publication_year: 2026
+          url: https://arxiv.org/pdf/2505.01124v1
+          note: >-
+            Wei's tenfold reserve avoidance was a path-finding heuristic. HyTROM
+            protected-area factors do not establish Indigenous land acquisition
+            costs. Retain exposure for audit without assigning an economic cost.
+      nhn_waterbodies:
+        enabled: true
+        source_id: nrcan_nhn_hhyd_national_en
+        penalty_method: additional_distance_factor
+        scalar: 4.0
+        evidence:
+          status: published_screening_adapted_to_canada
+          citation: Weißenburger et al. (2025), HyTROM preprint Table A-1; Pieton et al. (2026), HyTROM+ Table B.1 note 2
+          publication_year: 2026
+          url: https://doi.org/10.1016/j.esr.2026.102146
+          note: >-
+            HyTROM water factor 5.0 is a total construction CAPEX multiplier;
+            subtract one to obtain 4.0 added kilometres per intersected kilometre.
+            Applied to selected NHN lake polygons as a Canadian screening proxy;
+            not a site-specific lake crossing estimate. HyTROM+ uses 4.0 total
+            within existing corridors, which is not applied here. NETL CO2 (2023),
+            Exhibit 4-4 river 6.0 and HyTROM wetland 4.0 total are deferred.
+      population_exposure: &literature_population
+        enabled: true
+        source_id: statcan_2021_da_population_density_inputs
+        penalty_method: population_density_band_factor
+        scalar: 0.0
+        density_field: population_density_per_km2
+        spatial_scope: statcan_full_da
+        bands:
+          - {name: below_250, minimum: null, maximum: 250, factor: 0.0}
+          - {name: 250_to_500, minimum: 250, maximum: 500, factor: 0.3}
+          - {name: 500_to_2000, minimum: 500, maximum: 2000, factor: 1.0}
+          - {name: 2000_to_4000, minimum: 2000, maximum: 4000, maximum_inclusive: true, factor: 3.0}
+          - {name: above_4000, minimum: 4000, minimum_inclusive: false, maximum: null, factor: 98.0}
+        evidence:
+          status: published_screening_adapted_to_canada
+          citation: Weißenburger et al. (2025), HyTROM preprint Table A-1 and section 1.2.5; Nature Energy (2026), DOI 10.1038/s41560-026-02141-3
+          publication_year: 2026
+          url: https://arxiv.org/pdf/2505.01124v1
+          note: >-
+            Published total factors 1.0, 1.3, 2.0, 4.0 and 99.0, converted to
+            additional-distance factors. DA-scale exposure replaces HyTROM's
+            42.5 km2 grid and may concentrate extreme-density penalties; 99 is
+            a soft avoidance proxy. Bands use lower-inclusive boundaries except
+            at 4000, consistent with the published >4000 exclusion threshold.
+
+  literature_screening_masked_v1:
+    description: >-
+      Literature screening sensitivity with the same multipliers but population
+      exposure restricted to Statistics Canada population centres.
+    layers:
+      <<: *literature_layers
+      population_exposure:
+        <<: *literature_population
+        spatial_scope: statcan_population_centres

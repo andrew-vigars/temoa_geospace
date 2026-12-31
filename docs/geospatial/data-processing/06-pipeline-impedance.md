@@ -39,7 +39,7 @@ Build profile `[pipeline_impedance]` and `[hydrography]`:
 |---|---|---|
 | `pipeline_impedance.enabled` | `true` | Master switch |
 | `penalty_registry` | `registry/pipeline_impedance_penalties.yaml` | Penalty assumptions file |
-| `penalty_profile` | `legacy_reference_v1` | Named assumption set (`no_penalties` is the control; `morgan_screening_v1` is provisional) |
+| `penalty_profile` | `literature_screening_v1` | Silver evidence preview profile; both DA coverage scopes are prepared |
 | `output_crs` | `EPSG:3347` | Projected CRS for lengths and areas |
 | `hydrography.polygons.classes` | `["lake"]` | NHN classes used |
 | `hydrography.polygons.minimum_source_area_km2.lake` | `50.0` | Minimum lake area |
@@ -47,11 +47,65 @@ Build profile `[pipeline_impedance]` and `[hydrography]`:
 | `hydrography.lines.enabled` | `false` | Watercourse lines not used |
 
 Scenario level (`registry/scenarios/*.toml`, `[pipeline_costs]`): `impedance_scope`
-selects whether the multiplier applies to CAPEX only or to all
+selects whether the multiplier applies to CAPEX only (default `eos_capex_only`) or to all
 kilometre-dependent pipeline cost tables. Gold rejects a non-`none` scope if
 `pipeline_impedance.enabled` is false (schema/build.py, around line 750).
 
+`[pipeline_costs].penalty_profile` selects the economic penalty weights in Gold.
+The default is `literature_screening_v1`; select `literature_screening_masked_v1`,
+`legacy_reference_v1`, `morgan_screening_v1`, or `no_penalties` individually or
+together in a sensitivity matrix in `geocanoe-config`. The Silver
+pipeline edge impedance stage measures intersections by layer and
+population-density band, and publishes those physical distances with source
+and geometry identity under `pipeline_impedance/<build-id>/exposures/`.
+Profiles sharing the same density thresholds and DA coverage scope reuse that exposure. Gold
+applies the chosen weights to the stored distances, and stores the weighted
+tables separately under `gold_profiles/`. For older builds, the first Gold
+case can prepare a missing Silver exposure table from existing polygons.
+To use the full-DA literature profile with a pre-existing masked-only build,
+rerun population impedance (P0) and edge impedance (I1); no graph rebuild is needed.
+Geographic changes, such as adding wetland
+features or changing the hydrography selection, still require appropriate Silver
+evidence.
+
 ## 6.4 Silver transformation
+
+### Default profile `literature_screening_v1`
+
+The default uses Weißenburger et al.'s HyTROM population bands and water
+construction multipliers (2025 preprint, Table A-1 and section 1.2.5;
+[published 2026 article](https://doi.org/10.1038/s41560-026-02141-3)).
+The source's unitless total multipliers are converted to additional-distance
+factors by subtracting one. The masked variant uses identical weights with
+population-centre-clipped DA geometry.
+
+| Feature | Total multiplier | Additional factor | Source |
+|---|---:|---:|---|
+| Density <250 persons/km² | 1.0 | 0.0 | [HyTROM preprint Table A-1](https://arxiv.org/pdf/2505.01124v1) |
+| 250 ≤ density <500 | 1.3 | 0.3 | Same table |
+| 500 ≤ density <2,000 | 2.0 | 1.0 | Same table |
+| 2,000 ≤ density ≤4,000 | 4.0 | 3.0 | Same table |
+| Density >4,000 | 99.0 | 98.0 | Same table; soft avoidance proxy |
+| Selected NHN waterbody polygons (sample: lakes) | 5.0 | 4.0 | HyTROM Table A-1; [HyTROM+ Table B.1 note 2](https://doi.org/10.1016/j.esr.2026.102146) |
+| Aboriginal Lands | 1.0 | 0.0 | No calibrated construction penalty; audit exposure only |
+
+HyTROM's population classification is based on 42.5 km² tiles, using Global
+Human Settlement Layer density and expert-adapted thresholds. Applying the
+same factors to 2021 Canadian DAs is a spatial-resolution adaptation, not
+Canadian engineering calibration. The 99.0 factor can make individual urban
+edges very expensive, so compare both DA scopes and inspect urban connectivity.
+The 5.0 water factor is a screening proxy for the selected lake footprint;
+long or deep lake crossings require project-specific assessment. The default
+uses additive CAPEX increments, consistent with HyTROM+ Eq. 11. Physical
+distance is retained for fixed and variable OPEX under `eos_capex_only`.
+
+**Deferred source-backed factors:** the NETL CO₂ Transport Cost Model (2023),
+[Exhibit 4-4, p. 43](https://www.netl.doe.gov/projects/files/FECMNETLCO2TransportCostModel2023DescriptionandUsersManual_072623.pdf),
+reports 6.0 total (5.0 additional) for rivers. HyTROM Table A-1 and HyTROM+
+Table B.1 report 4.0 total (3.0 additional) for wetlands outside existing
+corridors. Neither is active until spatial preprocessing establishes crossing
+widths or polygons, land-cover wetland classification, and overlap handling.
+Existing-corridor discounts in HyTROM+ are not added to the separate ROW model.
 
 ### Penalty profile `legacy_reference_v1`
 
@@ -66,10 +120,13 @@ Density bands (persons/km²): `<157` → 0.0; `157–703` → 0.11; `703–1199`
 A factor of 9.0 means one kilometre through the layer adds nine equivalent
 kilometres, so ten effective kilometres in total.
 
-All of these values are labelled `legacy_model_assumption_unvalidated` in the
-registry, i.e. inherited from the earlier `Hydrogen_Project_Final` model.
-**[cite-data]** Replace or support the 9.0 factors and the 157/703/1199 band
-thresholds and 0.11/0.43/0.82 factors with literature or consultation-based sources.
+All of these values retain their historical `legacy_model_assumption_unvalidated`
+status. Wei (2026), *Evaluating Environmental and Economic Trade-offs in
+Centralized and Decentralized Hydrogen Production*, MSc thesis, University of
+Calgary, pp. 67–68 and Table 2.12, used tenfold water and reserve avoidance in
+path finding and derived the population factors from CSA Z662:23 pipe wall
+thickness location factors. The legacy model's use of those values as actual
+construction cost increments is retained for reproducibility.
 
 ### Penalty profile `morgan_screening_v1`
 
@@ -103,10 +160,12 @@ to this profile. Its evidence status and manifests identify it as provisional.
 **Population exposure** (`build_population_exposure`)
 1. Join 2021 DA polygons to the population table on `DGUID` (one-to-one). Missing rows are an error;
    missing density is set to 0.
-2. Intersect DA polygons with population-centre polygons, so density is applied only *inside*
-   population centres. Rural DAs get no penalty regardless of density.
-3. Drop intersections where DA province ≠ population-centre province.
-4. Classify density into bands (`classify_population_density`) and assign `applied_factor`.
+2. Publish full DA geometry for `statcan_full_da` in `population_exposure_full_da.gpkg`.
+3. Publish the intersection with population-centre polygons for `statcan_population_centres`
+   in the historical `population_exposure.gpkg`, dropping cross-province fragments.
+4. Classify density into bands (`classify_population_density`) and assign `applied_factor`
+   for preview. Gold selects the appropriate scope and reclassifies densities for its profile.
+   Both products have independent manifests, summaries and exposure caches.
 
 ### Edge aggregation (`pipeline_edge_impedance`)
 
@@ -124,7 +183,8 @@ to this profile. Its evidence status and manifests identify it as provisional.
    effective_distance_km   = physical_distance_km + total_penalty_km
    cost_distance_multiplier = effective_distance_km / physical_distance_km
    ```
-5. Write `edges/{basemap_stem}_pipeline_impedance_edges.csv` (read by Gold) and previews.
+5. Write `edges/{basemap_stem}_pipeline_impedance_edges.csv` and previews for Silver QA.
+   Gold reads the profile-specific table under `gold_profiles/`.
 
 Gold sets the multiplier to 1.0 for every edge when `impedance_scope = "none"`.
 
@@ -132,12 +192,12 @@ Gold sets the multiplier to 1.0 for every edge when `impedance_scope = "none"`.
 
 | # | Assumption | Consequence |
 |---|---|---|
-| 1 | Penalties are additive equivalent distance, summed across layers. | A segment crossing both a lake and Aboriginal Lands accrues both penalties (up to +18 km per km). **[cite-method]** |
+| 1 | Penalties are additive equivalent distance, summed across active layers. | HyTROM+ Eq. 11 uses the same additive construction-cost form. Overlapping legacy lake/reserve penalties can add 18 km per km. |
 | 2 | The edge geometry is the straight centroid-to-centroid line. | Penalties depend on whether that one line crosses a feature, not on the best route through the cell. A nearby feature missed by the line has no effect. The multiplier is sensitive to grid resolution and alignment. **[cite-method]** |
-| 3 | Penalty values are inherited and unvalidated (9.0, 9.0, density bands). | Results scale directly with these numbers. Run sensitivity cases using `no_penalties` and alternative profiles. **[cite-data]** |
-| 4 | Aboriginal Lands are penalized, not excluded. | The model may route through them at a cost. The penalty is not a consultation or legal constraint and should not be presented as one. Wording needs author and stakeholder review. **[confirm]** |
+| 3 | Literature multipliers are screening estimates transferred to Canadian geometries. | Results scale directly with these numbers. Run sensitivities using `no_penalties`, legacy, Morgan and masked literature profiles. |
+| 4 | Aboriginal Lands are recorded but unweighted in the literature profile; legacy uses a routing heuristic. | The model may select intersecting edges; neither treatment establishes permission or route feasibility. |
 | 5 | Only lakes at or above 50 km² are used in the sample. | Smaller lakes, rivers and wetlands have no effect. Watercourse crossings need a separate width/crossing model (stated in the registry). **[cite-data]** |
-| 6 | Population density applies only within 2021 population centres. | Density is based on 2021 DA area/counts, with no projection to 2050. **[cite-data]** |
+| 6 | Default density applies to all 2021 DAs; the masked profile applies it only within population centres. | Density uses 2021 counts and areas, with no projection to 2050. The 99× dense-area multiplier warrants connectivity sensitivity. |
 | 7 | Intersection lengths are computed in EPSG:3347 planar units. | Small distortion relative to geodesic length. **[cite-gis]** |
 | 8 | Invalid geometries are repaired with `make_valid` without logging counts. | Repairs can slightly change area. **[confirm]** whether repair counts are reported. **[cite-gis]** |
 | 9 | One multiplier per undirected pair applies to both directions. | Impedance is symmetric. |
@@ -154,7 +214,8 @@ impedance is implemented and consumed by Gold. **[stale]**
 | Product | Path | Consumer |
 |---|---|---|
 | Evidence polygons | `data_files/processed/pipeline_impedance/{build-id}/evidence/*.gpkg` | Edge aggregation |
-| Edge multipliers | `data_files/processed/pipeline_impedance/{build-id}/edges/{basemap_stem}_pipeline_impedance_edges.csv` | Gold (`cost_distance_multiplier`) |
+| Edge preview | `data_files/processed/pipeline_impedance/{build-id}/edges/{basemap_stem}_pipeline_impedance_edges.csv` | Silver QA |
+| Profile-weighted edge multipliers | `data_files/processed/pipeline_impedance/{build-id}/gold_profiles/{graph-stem}/` | Gold (`cost_distance_multiplier`) |
 
 ## 6.8 Validation
 

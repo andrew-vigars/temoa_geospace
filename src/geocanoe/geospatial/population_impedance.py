@@ -39,6 +39,17 @@ DA_SOURCE_ID = "statcan_2021_da_population_density_inputs"
 LPC_SOURCE_ID = "statcan_gasoline_demand_inputs"
 FEATURE_LAYER = "population_exposure_features"
 IMPEDANCE_LAYER = "pipeline_impedance_polygons"
+MASKED_DA_SCOPE = "statcan_population_centres"
+FULL_DA_SCOPE = "statcan_full_da"
+
+
+def population_evidence_stem(scope: str) -> str:
+    """Use the historical masked filename and a separate full-DA product."""
+    if scope == MASKED_DA_SCOPE:
+        return "population_exposure"
+    if scope == FULL_DA_SCOPE:
+        return "population_exposure_full_da"
+    raise ValueError(f"Unsupported population exposure scope: {scope!r}")
 
 
 def _resolve_penalty_registry(config: GeospatialBuildConfig) -> Path:
@@ -86,7 +97,7 @@ def build_population_exposure(
     study_area: str,
     penalty_profile: str,
 ) -> tuple[gpd.GeoDataFrame, gpd.GeoDataFrame]:
-    """Join DA density, mask it to LPC polygons, and assign penalty factors."""
+    """Join DA density, optionally mask to population centres, and classify."""
 
     target_crs = CRS.from_user_input(output_crs)
     if not target_crs.is_projected:
@@ -115,10 +126,8 @@ def build_population_exposure(
         raise ValueError(
             "Population exposure requires population_density_band_factor bands."
         )
-    if penalty.spatial_scope != "statcan_population_centres":
-        raise ValueError(
-            "Population exposure currently requires statcan_population_centres scope."
-        )
+    population_evidence_stem(penalty.spatial_scope)
+    masked = penalty.spatial_scope == MASKED_DA_SCOPE
 
     das = dissemination_areas.to_crs(target_crs).copy()
     centres = population_centres.to_crs(target_crs).copy()
@@ -126,7 +135,7 @@ def build_population_exposure(
     centres["province"] = centres["PRUID"].astype(str).map(PRUID_TO_CODE)
     das = das.loc[das["province"].isin(jurisdictions)].copy()
     centres = centres.loc[centres["province"].isin(jurisdictions)].copy()
-    if das.empty or centres.empty:
+    if das.empty or (masked and centres.empty):
         raise ValueError("No DA or population-centre polygons match the study area.")
 
     population_values = population[["DGUID", POPULATION_DENSITY_FIELD]].copy()
@@ -186,22 +195,25 @@ def build_population_exposure(
         "province",
         centres.geometry.name,
     ]
-    exposure = gpd.overlay(
-        das[da_fields],
-        centres[centre_fields].rename(columns={"province": "lpc_province"}),
-        how="intersection",
-        keep_geom_type=True,
-    )
+    if masked:
+        exposure = gpd.overlay(
+            das[da_fields],
+            centres[centre_fields].rename(columns={"province": "lpc_province"}),
+            how="intersection",
+            keep_geom_type=True,
+        )
+        exposure = exposure.loc[exposure["province"].eq(exposure["lpc_province"])].copy()
+    else:
+        exposure = das[da_fields].copy()
+        for field in ("PCUID", "PCPUID", "PCNAME", "PCCLASS", "lpc_province"):
+            exposure[field] = pd.Series(pd.NA, index=exposure.index, dtype="string")
     exposure = exposure.loc[
         exposure.geometry.notna()
         & ~exposure.geometry.is_empty
         & exposure.geometry.geom_type.isin(["Polygon", "MultiPolygon"])
     ].copy()
     if exposure.empty:
-        raise ValueError("DA polygons do not intersect any selected population centre.")
-    cross_border = exposure["province"].ne(exposure["lpc_province"])
-    if cross_border.any():
-        exposure = exposure.loc[~cross_border].copy()
+        raise ValueError("No valid DA exposure polygons for the selected population scope.")
 
     classified = classify_population_density(
         exposure["population_density_per_km2"], penalty.bands
@@ -211,7 +223,8 @@ def build_population_exposure(
         exposure["configured_factor"] if penalty.enabled else 0.0
     )
     exposure["source_id"] = penalty.source_id
-    exposure["population_centre_source_id"] = LPC_SOURCE_ID
+    exposure["population_centre_source_id"] = LPC_SOURCE_ID if masked else None
+    exposure["spatial_scope"] = penalty.spatial_scope
     exposure["build_id"] = build_id
     exposure["study_area"] = study_area
     exposure["penalty_profile"] = penalty_profile
@@ -286,9 +299,9 @@ def run_population_impedance_build(
         if penalty_registry_path is not None
         else _resolve_penalty_registry(config)
     )
-    penalty = PipelinePenaltyRegistry(registry_path).get_layer(
-        config.pipeline_impedance.penalty_profile, PENALTY_LAYER_NAME
-    )
+    registry = PipelinePenaltyRegistry(registry_path)
+    selected_name = config.pipeline_impedance.penalty_profile
+    penalty = registry.get_layer(selected_name, PENALTY_LAYER_NAME)
     if penalty.source_id != DA_SOURCE_ID:
         raise ValueError(
             f"Population penalty source_id must be {DA_SOURCE_ID!r}, not "
@@ -319,18 +332,6 @@ def run_population_impedance_build(
         low_memory=False,
     )
     centres = gpd.read_file(lpc_path, engine="pyogrio")
-    exposure, impedance = build_population_exposure(
-        das,
-        population,
-        centres,
-        jurisdictions=config.study_area.provinces,
-        output_crs=config.pipeline_impedance.output_crs,
-        penalty=penalty,
-        build_id=config.build_id,
-        study_area=config.study_area.label,
-        penalty_profile=config.pipeline_impedance.penalty_profile,
-    )
-
     resolved_boundary = (
         Path(boundary_path).expanduser().resolve()
         if boundary_path is not None
@@ -343,10 +344,53 @@ def run_population_impedance_build(
         else PROCESSED_PIPELINE_IMPEDANCE / config.build_id / "evidence"
     )
     root.mkdir(parents=True, exist_ok=True)
-    gpkg_path = root / "population_exposure.gpkg"
-    summary_path = root / "population_exposure_summary.csv"
-    manifest_path = root / "population_exposure_manifest.json"
-    preview_path = root / "preview" / "population_exposure.png"
+    # Produce each registered scope once, keeping the selected preview profile
+    # first. Gold can then select either scope without reopening Bronze inputs.
+    scope_profiles = {penalty.spatial_scope: (selected_name, penalty)}
+    for name in registry.list_profiles():
+        candidate = registry.get_layer(name, PENALTY_LAYER_NAME)
+        if candidate.source_id != DA_SOURCE_ID:
+            continue
+        existing = scope_profiles.get(candidate.spatial_scope)
+        if existing is None or (
+            candidate.spatial_scope != penalty.spatial_scope
+            and candidate.enabled and not existing[1].enabled
+        ):
+            scope_profiles[candidate.spatial_scope] = (name, candidate)
+    outputs = {}
+    for scope, (name, candidate) in scope_profiles.items():
+        exposure, impedance = build_population_exposure(
+            das, population, centres,
+            jurisdictions=config.study_area.provinces,
+            output_crs=config.pipeline_impedance.output_crs,
+            penalty=candidate,
+            build_id=config.build_id,
+            study_area=config.study_area.label,
+            penalty_profile=name,
+        )
+        files = _write_population_evidence(
+            config, candidate, name, exposure, impedance, boundary, root,
+            registry_path, source_registry.path, da_path, population_path,
+            lpc_path, resolved_boundary,
+        )
+        if scope == penalty.spatial_scope:
+            outputs.update(files)
+        else:
+            outputs.update({f"{scope}_{key}": value for key, value in files.items()})
+    return outputs
+
+
+def _write_population_evidence(
+    config, penalty, profile_name, exposure, impedance, boundary, root,
+    registry_path, source_registry_path, da_path, population_path, lpc_path,
+    resolved_boundary,
+):
+    stem = population_evidence_stem(penalty.spatial_scope)
+    masked = penalty.spatial_scope == MASKED_DA_SCOPE
+    gpkg_path = root / f"{stem}.gpkg"
+    summary_path = root / f"{stem}_summary.csv"
+    manifest_path = root / f"{stem}_manifest.json"
+    preview_path = root / "preview" / f"{stem}.png"
     gpkg_path.unlink(missing_ok=True)
     pyogrio.write_dataframe(exposure, gpkg_path, layer=FEATURE_LAYER, driver="GPKG")
     pyogrio.write_dataframe(
@@ -370,7 +414,7 @@ def run_population_impedance_build(
     summary["applied_factor"] = (
         summary["configured_factor"] if penalty.enabled else 0.0
     )
-    summary["penalty_profile"] = config.pipeline_impedance.penalty_profile
+    summary["penalty_profile"] = profile_name
     summary["evidence_status"] = penalty.evidence_status
     summary.to_csv(summary_path, index=False)
     _plot_preview(
@@ -379,7 +423,7 @@ def run_population_impedance_build(
         preview_path,
         title=(
             f"{config.study_area.label}: population exposure "
-            f"({config.pipeline_impedance.penalty_profile})"
+            f"({profile_name})"
         ),
     )
 
@@ -391,12 +435,12 @@ def run_population_impedance_build(
         "study_area": config.study_area.label,
         "output_crs": config.pipeline_impedance.output_crs,
         "penalty_registry": str(registry_path),
-        "penalty_profile": config.pipeline_impedance.penalty_profile,
+        "penalty_profile": profile_name,
         "layer": {
             "name": penalty.name,
             "enabled": penalty.enabled,
             "source_id": penalty.source_id,
-            "supporting_source_id": LPC_SOURCE_ID,
+            "supporting_source_id": LPC_SOURCE_ID if masked else None,
             "penalty_method": penalty.penalty_method,
             "density_field": penalty.density_field,
             "spatial_scope": penalty.spatial_scope,
@@ -421,16 +465,16 @@ def run_population_impedance_build(
         },
         "method": {
             "join": "DGUID one-to-one DA boundary to 2021 population table",
-            "spatial_operation": "DA intersection with population-centre polygons",
+            "spatial_operation": "DA intersection with population-centre polygons" if masked else "full DA polygons within selected jurisdictions",
             "null_density_treatment": "zero, matching the legacy model",
-            "cross_jurisdiction_fragments": "excluded",
+            "cross_jurisdiction_fragments": "excluded" if masked else "not applicable",
         },
         "inputs": {
             "da_boundaries": str(da_path),
             "population_table": str(population_path),
-            "population_centres": str(lpc_path),
+            "population_centres": str(lpc_path) if masked else None,
             "study_area_boundary": str(resolved_boundary),
-            "source_registry": str(source_registry.path),
+            "source_registry": str(source_registry_path),
         },
         "outputs": {
             "gpkg": str(gpkg_path),

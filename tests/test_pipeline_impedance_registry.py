@@ -55,3 +55,13 @@ def test_committed_penalty_profiles_are_audited_and_sources_are_registered() -> 
     assert [band.factor for band in morgan_population.bands] == [0.0, 0.0, 0.0, 1.0]
     assert "provisional" in morgan_population.evidence_status
     assert morgan_population.source_id in sources.list_ids()
+    full = penalties.get_profile("literature_screening_v1")
+    masked = penalties.get_profile("literature_screening_masked_v1")
+    assert full.layers["population_exposure"].spatial_scope == "statcan_full_da"
+    assert masked.layers["population_exposure"].spatial_scope == "statcan_population_centres"
+    assert full.layers["population_exposure"].bands == masked.layers["population_exposure"].bands
+    assert full.layers["nhn_waterbodies"].applied_scalar == 4.0
+    assert full.layers["aboriginal_lands"].applied_scalar == 0.0
+    for layer in full.layers.values():
+        assert layer.source_id in sources.list_ids()
+        assert layer.citation and layer.url

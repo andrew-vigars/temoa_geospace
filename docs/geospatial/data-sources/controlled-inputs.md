@@ -46,9 +46,9 @@ each needs an owner and a citation. Processing logic is in [Part A](../data-proc
 
 ## Pipeline impedance penalty profiles
 
-- **What:** named assumption sets: `no_penalties` (control), `legacy_reference_v1`, and the provisional executable subset `morgan_screening_v1`. Each layer records its penalty method, value and an `evidence` block (status, citation, note). Morgan currently weights only the highest population-density band; terrain and water components remain deferred.
-- **Provenance:** legacy values are `legacy_model_assumption_unvalidated`, inherited from the earlier `Hydrogen_Project_Final` model. The Morgan subset is explicitly marked provisional and cites the NETL screening reference.
-- **How to update:** add a new named profile and select it with `[pipeline_impedance].penalty_profile`. Do not edit an existing profile, because the profile name appears in the Silver build ID.
+- **What:** named assumption sets: `literature_screening_v1` (default, full DA coverage), `literature_screening_masked_v1` (identical weights, population-centre mask), `no_penalties` (control), `legacy_reference_v1`, and `morgan_screening_v1` (provisional). Each layer records its penalty method, value and an `evidence` block (status, citation, note). The literature profile weights density and selected NHN waterbody polygons using HyTROM/HyTROM+; rivers and wetlands remain deferred.
+- **Provenance:** HyTROM/HyTROM+ construction multipliers are adapted to DA and NHN evidence; legacy values originate with Wei (2026) and retain their unvalidated cost interpretation. The Morgan subset cites NETL. See [Chapter 6](../data-processing/06-pipeline-impedance.md) for precise citations and limitations.
+- **How to update:** version a new named profile in `registry/pipeline_impedance_penalties.yaml`; choose `[pipeline_costs].penalty_profile` in Gold and `[pipeline_impedance].penalty_profile` for the Silver preview. Changes to economic weights reuse compatible Silver evidence; scope or source changes require corresponding spatial evidence.
 
 ## Technology and cost tables
 

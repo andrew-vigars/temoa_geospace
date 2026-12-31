@@ -49,10 +49,12 @@ def find_impedance_evidence(config: GeospatialBuildConfig) -> dict[str, Path]:
     """Resolve the three profile-specific Silver evidence GeoPackages."""
 
     evidence_dir = PROCESSED_PIPELINE_IMPEDANCE / config.build_id / "evidence"
-    paths = {
-        name: evidence_dir / filename
-        for name, (filename, _factor_column) in EVIDENCE_SPECS.items()
-    }
+    from geocanoe.geospatial.pipeline_exposures import profile_evidence_paths
+    from geocanoe.registry.pipeline_impedance import PipelinePenaltyRegistry
+
+    registry = PipelinePenaltyRegistry(PROJECT_ROOT / config.pipeline_impedance.penalty_registry)
+    profile = registry.get_profile(config.pipeline_impedance.penalty_profile)
+    paths = profile_evidence_paths(profile, evidence_dir)
     missing = [str(path) for path in paths.values() if not path.is_file()]
     if missing:
         raise FileNotFoundError(
@@ -207,19 +209,46 @@ def run_pipeline_edge_impedance_build(
     evidence_paths: dict[str, Path] | None = None,
     output_dir: Path | str | None = None,
 ) -> dict[str, object]:
-    """Build resolution-dependent pipeline cost-distance weights for Ri-Rj edges."""
+    """Build physical Ri-Rj exposure tables and a legacy weighted QA preview."""
 
     if not config.pipeline_impedance.enabled:
         print("Pipeline edge impedance disabled by the build profile.")
         return {}
     resolved_graph_paths = graph_paths or find_graph_edge_files(config)
     resolved_evidence = evidence_paths or find_impedance_evidence(config)
-    layers = load_impedance_layers(
-        resolved_evidence,
-        build_id=config.build_id,
-        study_area=config.study_area.label,
-        penalty_profile=config.pipeline_impedance.penalty_profile,
+    from geocanoe.geospatial.pipeline_exposures import (
+        apply_penalty_profile, band_geometry_identity, prepare_pipeline_exposures,
+        source_geometry_identity, profile_evidence_paths,
     )
+    from geocanoe.registry.pipeline_impedance import PipelinePenaltyRegistry
+
+    registry = PipelinePenaltyRegistry(PROJECT_ROOT / config.pipeline_impedance.penalty_registry)
+    preview_profile = registry.get_profile(config.pipeline_impedance.penalty_profile)
+    # One physical table for each distinct compatible density-band classification.
+    # Economic factors are deliberately excluded from this selection.
+    profiles = [preview_profile]
+    seen_geometry = [(source_geometry_identity(preview_profile), band_geometry_identity(preview_profile))]
+    preview_sources = source_geometry_identity(preview_profile)
+    for name in registry.list_profiles():
+        profile = registry.get_profile(name)
+        sources = source_geometry_identity(profile)
+        # The population scope may differ, provided its separately generated
+        # evidence exists and every other source definition is compatible.
+        if {k: v for k, v in sources.items() if k != "population_exposure"} != {
+            k: v for k, v in preview_sources.items() if k != "population_exposure"
+        }:
+            continue
+        if {k: v for k, v in sources["population_exposure"].items() if k != "spatial_scope"} != {
+            k: v for k, v in preview_sources["population_exposure"].items() if k != "spatial_scope"
+        }:
+            continue
+        paths = profile_evidence_paths(profile, resolved_evidence["population_exposure"].parent, resolved_evidence)
+        if not all(path.is_file() and path.with_name(f"{path.stem}_manifest.json").is_file() for path in paths.values()):
+            continue
+        geometry = (sources, band_geometry_identity(profile))
+        if geometry not in seen_geometry:
+            profiles.append(profile)
+            seen_geometry.append(geometry)
     root = (
         Path(output_dir).expanduser().resolve()
         if output_dir is not None
@@ -230,11 +259,31 @@ def run_pipeline_edge_impedance_build(
     preview_dir.mkdir(parents=True, exist_ok=True)
 
     outputs: dict[str, dict[str, str]] = {}
+    exposure_outputs: dict[str, list[str]] = {}
     summaries: list[dict[str, object]] = []
     for graph_path in resolved_graph_paths:
         edges = gpd.read_file(graph_path, layer="edges", engine="pyogrio")
-        weighted = calculate_edge_impedance(edges, layers)
         prefix = graph_path.name.removesuffix("_graph_edges.gpkg")
+        tables = [
+            prepare_pipeline_exposures(
+                config, profile, graph_path, PROCESSED_PIPELINE_IMPEDANCE,
+                evidence_paths=resolved_evidence,
+                output_root=root / "exposures" if output_dir is not None else None,
+            )
+            for profile in profiles
+        ]
+        exposure_outputs[prefix] = [str(path) for path, _, _ in tables]
+        # Keep pre-existing weighted Silver exports as QA diagnostics. They do
+        # not determine the economic profile chosen during Gold construction.
+        preview = apply_penalty_profile(tables[0][1], preview_profile)
+        weighted = edges.merge(
+            preview, on=["edge_region", "region_from", "region_to"],
+            validate="one_to_one",
+        )
+        weighted["undirected_edge"] = [
+            "--".join(sorted((str(left), str(right))))
+            for left, right in zip(weighted.region_from, weighted.region_to, strict=True)
+        ]
         gpkg_path = root / f"{prefix}_pipeline_impedance_edges.gpkg"
         csv_path = root / f"{prefix}_pipeline_impedance_edges.csv"
         preview_path = preview_dir / f"{prefix}_pipeline_impedance_edges.png"
@@ -310,11 +359,13 @@ def run_pipeline_edge_impedance_build(
             "evidence": {name: str(path) for name, path in resolved_evidence.items()},
         },
         "outputs": outputs,
+        "physical_exposures": exposure_outputs,
         "summary": str(summary_path),
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return {
         "outputs": outputs,
+        "physical_exposures": exposure_outputs,
         "summary": summary_path,
         "manifest": manifest_path,
     }
