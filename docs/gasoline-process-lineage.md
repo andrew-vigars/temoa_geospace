@@ -43,6 +43,8 @@ V4 Sheet1 E42 simplifies the ratios to 2.25 and 0.005. Their reciprocals appear 
 
 ## Implications for the next review
 
+[Phase 10.1.2](gasoline-literature.md) compares the three routes, their utility boundaries and the treatment of fuel gas and LPG.
+
 - **Retain MTO–MOGD as a distinct comparator.** Compare dedicated MtG and FT using their own feeds, upgrading, yields and plant costs. Replacing this process with FT would change the upstream pathway as well as the product slate.
 - **Check fuel quality before assigning demand.** [Table 6 and accompanying discussion, pp. 10–11](https://oulurepo.oulu.fi/server/api/core/bitstreams/99b9960a-edd4-49f2-9334-9ff8f7a4ad9b/content#page=10) flag further gasoline hydrogenation and shortcomings in the simplified kerosene fraction. The reported kerosene mass cannot establish certified aviation fuel output.
 - **Reconcile internal energy before defining waste.** H20 leaves utilities incomplete. The paper includes fuel gas combustion in heat integration and considers sales of LPG and excess steam. Check the conflicting credit descriptions in Table 9 and Figure 7 before applying any revenue. A blanket waste flow of 157.2 kg/h would ignore these uses.
