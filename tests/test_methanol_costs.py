@@ -13,6 +13,8 @@ from geocanoe.costs.production.methanol import (
     PEC,
     REFERENCE,
     candidates,
+    hybrid_segments,
+    iea_methanol_rate,
     nyari_schemme_fci,
     v4_schedule,
 )
@@ -34,6 +36,42 @@ def test_nyari_schemme_reference_and_interval_scaling():
     for invalid in (-1, np.nan, REFERENCE + 1):
         with pytest.raises(ValueError):
             nyari_schemme_fci(invalid)
+
+
+def test_iea_synthesis_rate_and_crossover():
+    rate = iea_methanol_rate()
+    assert rate == pytest.approx(220 * 1.3978 * 104.3 / 129.7)
+    q = 308971.31
+    assert nyari_schemme_fci(q) == pytest.approx(q * rate)
+
+
+@pytest.mark.parametrize("count", range(4, 11))
+def test_hybrid_interpolation(count):
+    x, y, peak = hybrid_segments(count)
+    assert len(x) == count + 1
+    assert x[0] == y[0] == 0
+    assert x[1] == 10_000 and x[-1] == 1_000_000
+    assert {316_236, 474_792}.issubset(x)
+    slopes = np.diff(y) / np.diff(x)
+    assert (slopes > 0).all() and slopes[-1] > slopes[-2]
+    q = np.geomspace(x[1], x[-1], 100_001)
+    error = 1 - np.interp(q, x, y) / nyari_schemme_fci(q)
+    assert error.min() >= -1e-12
+    assert error.max() == pytest.approx(peak, abs=1e-8)
+    assert (peak < 0.02) == (count >= 7)
+    assert (peak < 0.01) == (count >= 9)
+    assert 1 - np.interp(5000, x, y) / nyari_schemme_fci(5000) == pytest.approx(
+        0.192799
+    )
+
+
+def test_hybrid_small_plant_range():
+    assert hybrid_segments(7, lower=5000)[2] > 0.02
+    assert hybrid_segments(8, lower=5000)[2] < 0.02
+    with pytest.raises(ValueError):
+        hybrid_segments(3)
+    with pytest.raises(ValueError):
+        hybrid_segments(7, upper=300_000)
 
 
 def test_nyari_reference_and_v4_live_cells():

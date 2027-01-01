@@ -19,6 +19,8 @@ EQUIPMENT_MEUR = {
     "Gas furnace": 1.67,
 }
 REFERENCE = 5_000 * 365
+SCHEMME_BREAKS = (316_236, 474_792)
+SCHEMME_EXPONENTS = (0.691, 0.800, 0.991)
 PEC = sum(EQUIPMENT_MEUR.values()) * 1e6
 CAPEX = 6.32 * PEC  # Eq. 14 includes start-up, R&D and working capital.
 FCI = CAPEX / 1.47  # Eq. 17
@@ -90,15 +92,56 @@ def nyari_schemme_fci(q):
     q = np.asarray(q, dtype=float)
     if not np.all(np.isfinite(q) & (q >= 0) & (q <= REFERENCE)):
         raise ValueError("Expected capacity between zero and the Nyári reference")
-    lower, upper = 316_236, 474_792
+    lower, upper = SCHEMME_BREAKS
+    small, medium, large = SCHEMME_EXPONENTS
     reference_cad = FCI * model_conversion("EUR", 2018)["multiplier"]
     # Each band starts at the cost reached by the preceding band going down.
     return (
         reference_cad
-        * (np.maximum(q, upper) / REFERENCE) ** 0.991
-        * (np.clip(q, lower, upper) / upper) ** 0.800
-        * (np.minimum(q, lower) / lower) ** 0.691
+        * (np.maximum(q, upper) / REFERENCE) ** large
+        * (np.clip(q, lower, upper) / upper) ** medium
+        * (np.minimum(q, lower) / lower) ** small
     )
+
+
+def iea_methanol_rate():
+    """2026 annex p. 8, 2025 synthesis including distillation, CAD2020 per t/year."""
+    # USD price year inferred as for H2_PLANT. No electrolyser or annual O&M.
+    return 220.0 * model_conversion("USD", 2025)["multiplier"]
+
+
+def hybrid_segments(count, lower=10_000, upper=1_000_000):
+    """Cumulative CAD2020 knots and peak relative shortfall from lower to upper.
+
+    Pin both engineering breaks. Within each power-law band the relative
+    chord error depends only on endpoint ratio. Equal ratios minimize the
+    peak for a fixed interval count. Refine the worst band first.
+    """
+    if type(count) is not int or count < 4:
+        raise ValueError("Need an origin segment and at least one per scaling band")
+    if not 0 < lower < SCHEMME_BREAKS[0] or not SCHEMME_BREAKS[1] < upper <= REFERENCE:
+        raise ValueError(
+            "Positive range must span both breaks and end by the reference"
+        )
+    bounds = np.array([lower, *SCHEMME_BREAKS, upper], dtype=float)
+    d = np.array(SCHEMME_EXPONENTS)
+    intervals = np.ones(3, dtype=int)
+
+    def errors():
+        # Evaluate the worst point on each normalized chord from 1 to r.
+        log_ratio = np.diff(np.log(bounds)) / intervals
+        slope = np.expm1(d * log_ratio) / np.expm1(log_ratio)
+        peak = d * (1 - slope) / ((1 - d) * slope)
+        return 1 - (1 + slope * (peak - 1)) / peak**d
+
+    for _ in range(count - 4):
+        intervals[errors().argmax()] += 1
+    bands = [
+        np.geomspace(left, right, n + 1)[1:]
+        for left, right, n in zip(bounds[:-1], bounds[1:], intervals, strict=True)
+    ]
+    x = np.concatenate(([0.0, lower], *bands))
+    return x, nyari_schemme_fci(x), float(errors().max())
 
 
 def candidates():
