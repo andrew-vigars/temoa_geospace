@@ -167,6 +167,13 @@ def solve(plants, normalized=False, prices=None, share=0.2):
     if not solver.available(False):
         pytest.skip("Install highspy to run the isolated production audit")
     pyo.assert_optimal_termination(solver.solve(model))
+    if not prices and plants[-1] == M:
+        # One tonne of annual methanol demand occupies one unit of capacity
+        # even when the three output contributions understate upstream inputs.
+        assert pyo.value(model.v_capacity[R, P, M, P]) == pytest.approx(1.0)
+        if H in plants:
+            expected_h2 = 0.192 if normalized else 0.192 / 3
+            assert pyo.value(model.v_capacity[R, P, H, P]) == pytest.approx(expected_h2)
     inputs = {i: pyo.value(flow("supply_" + i, "ethos")) for i in sorted(raw)}
     if prices:
         inputs["synthetic"] = pyo.value(flow("GSL_DEMAND", "gsl"))
@@ -178,6 +185,11 @@ def solve(plants, normalized=False, prices=None, share=0.2):
     "plants,observed,recipe",
     [
         ((H,), {"elc": 51.2}, {"elc": 51.2}),
+        (
+            (H, M),
+            {"co2": 1.4 / 3, "elc": (51.2 * 0.192 + 0.175) / 3},
+            {"co2": 1.4, "elc": 51.2 * 0.192 + 0.175},
+        ),
         (
             (M,),
             {"co2": 1.4 / 3, "h2": 0.192 / 3, "elc": 0.175 / 3},

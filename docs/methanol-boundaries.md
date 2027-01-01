@@ -1,6 +1,8 @@
 # Phase 9.1.3 — Methanol energy and plant boundaries
 
-**Keep the V4 recipe together as a reference process.** It matches a published simulation that compresses CO₂, receives H₂ at reactor pressure and supplies distillation heat internally. GeoCANOE does not guarantee those inlet conditions. The IEA figure is useful as a high electricity case. Its public table does not identify which equipment explains the difference.
+**Selected engineering default.** Use Nyári et al. (2020) as a complete recipe per tonne of reported methanol. Use **1.397 t CO₂, 0.192 t H₂ and 0.175 MWh electricity** at the study inlet conditions. Retain the IEA electricity value as a sensitivity. The [Phase 9.1.4 audit](methanol-temoa-audit.md) distinguishes this decision from the live registry and solved flows.
+
+Verified against the supplied publisher PDF `Methanol_CCU_TEA_v4modelmatch.pdf`, [DOI 10.1016/j.jcou.2020.101166](https://doi.org/10.1016/j.jcou.2020.101166). Page 4 specifies the feeds, Table 6 on p. 7 gives the performance data, pp. 7–8 describe heat recovery and Table A4 on p. 12 gives equipment costs. The linked repository copy below has an extra cover page. The paper supports the engineering inputs. Their historical transfer into CANOE is inferred from the matching values.
 
 ## What the 0.175 MWh/t represents
 
@@ -43,6 +45,21 @@ For a screening calculation use ideal gas isothermal work divided by an assumed 
 
 At 28 bar, the estimated lift explains only **5.4%** of the IEA–V4 difference. Even from 1 bar it explains about 37% under these assumptions. The remaining difference could involve electric heating, different heat integration, recycle work or auxiliary loads. For scale, supplying 0.936 MWh/t by resistance heating at 100% conversion would cover 39% of the reference gross heating duty. This is an equivalence, not evidence for the IEA design.
 
+### Decision on the final H₂ pressure increase
+
+Document a **separate, optional delivery adjustment** and keep it off in the source case. The current pipeline model provides a design pressure, not an observation of each site's inlet. A booster serves the H₂ consumed at synthesis, so its load belongs at the receiving plant once per tonne delivered. It should never be multiplied by pipeline length or charged on every edge.
+
+| Supply to the synthesis site | Pressure to use in a future pressure-aware case |
+|---|---|
+| Pipeline | Read `[pipeline].outlet_pressure_kpa / 100` from the active H₂ pipeline design. The current 2,800 kPa gives 28 bar. Recalculate when that design changes. |
+| Local electrolysis, including the same 25 km cell | Use the actual electrolyser delivery assumption independently of pipeline settings. There is no modelled intercell haul. At 28 bar the same booster is required, at 50 bar none is required. |
+| Both sources share a node | If both deliver at the same pressure, use that common pressure. Otherwise preserve distinct delivery flows or impose an explicit common pressure assumption. |
+| Delivery at or above 50 bar | Set booster work to zero. Assume no electricity recovery from pressure reduction. |
+
+The pipeline parameters are in `data_files/models/cost_models/transport/h2_pipeline.toml`. The compressor suction and discharge settings are separate from pipeline outlet pressure. A design change must check their consistency. Use absolute pressures, reject nonpositive values, and use the positive part of the logarithm above. The receiving booster is distinct from transmission compression. Its investment and maintenance would also need review before treating the sensitivity as a fully costed case.
+
+With the screening assumptions above, 28 → 50 bar requires **0.2641 MWh/t H₂**, or **0.0507 MWh/t methanol**. With source-specific delivery, sum each flow multiplied by its own compression work. For example, equal supplies at 28 and 50 bar add 0.02535 MWh/t methanol. A shared annual `h2` balance loses source identity. Do not infer the mix from pipeline availability or whether the cell has an electrolyser. For future implementation, use separate delivery commodities and conditioning processes feeding a common 50-bar supply if pressures differ. Preserve ordinary H₂ for other uses. Test that changing pipeline pressure leaves local-only supply unchanged.
+
 ## Where GeoCANOE pays for energy
 
 The distinction between buying energy through a monetary rate and drawing electricity from the model matters for siting and power capacity.
@@ -51,7 +68,7 @@ The distinction between buying energy through a monetary rate and drawing electr
 |---|---|---|
 | H₂ production | `H2_PLANT` draws 51.2 MWh/t H₂ through `registry/generation_efficiency.csv`. At the intended V4 ratio this is 9.8304 MWh/t MeOH. | The [electrolyser review](electrolyser-costs.md) uses 28 bar for comparison. The coefficient does not certify an outlet pressure. Charge electrolysis once. |
 | H₂ pipeline | [Engineering design](h2-pipeline-engineering-model.md) includes 28 → 70 bar compression and delivery at 28 bar over a 250 km reference. Station capital and energy costs scale with distance. | Power is priced through variable transport cost. It creates no explicit electricity draw. Leave this lift with transport. A local plant has no pipeline station. |
-| CO₂ capture | `CO2_CAP` converts `ethos` to CO₂ and carries investment and site variable costs. | No explicit electricity or steam input. Energy embedded in the rate and delivery pressure remain unresolved. |
+| CO₂ capture | `CO2_CAP` draws from `ethos` in the base registry and `co2_raw` under emissions accounting. It carries investment and site variable costs. | No explicit electricity or steam input. Energy embedded in the rate and delivery pressure remain unresolved. |
 | CO₂ pipeline | [CO₂ design](co2-pipeline-engineering-model.md) excludes inlet compression and pumping. [Gold](pipeline-fixed-om-decision.md) applies the H₂ variable cost proxy to all four pipeline commodities. | A proxy charge cannot establish physical CO₂ compression. Verify conditioning upstream and pressure at delivery before including another full lift. |
 | Synthesis | `METOH_PLANT` has CO₂, H₂ and electricity inputs. No separate steam, cooling water, furnace fuel, heat export or pressure commodity. | Retain the internal heat balance for the reference design. Reassess feed compressor capital as well as power if changing pressure. |
 
