@@ -12,12 +12,17 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from geocanoe.costs.production.methanol import (
+    DEFAULT_HYBRID_SEGMENTS,
     SCHEMME_BREAKS,
     SCHEMME_EXPONENTS,
     hybrid_segments,
     iea_methanol_rate,
     nyari_schemme_fci,
+    nyari_variable_rates,
+    synthesis_fixed_costs,
 )
+
+CASES = {DEFAULT_HYBRID_SEGMENTS: "#125473", 7: "#b35318", 9: "#7852a1"}
 
 
 def historical_check(path):
@@ -37,7 +42,7 @@ def historical_check(path):
     exact = nyari_schemme_fci(q)
     linear = iea_methanol_rate() * q
     print(f"{len(q)} sites, IEA {linear.sum():,.0f}, hybrid {exact.sum():,.0f} CAD2020")
-    for count in (7, 9):
+    for count in CASES:
         x, y, _ = hybrid_segments(count)
         if q.max() > x[-1]:
             raise ValueError("Plant above the comparison domain")
@@ -77,21 +82,21 @@ def main():
         slope = (y[i] - y[i - 1]) / (x[i] - x[i - 1])
         crossing = (y[i] - slope * x[i]) / (rate - slope)
         print(f"{n}: {peak:.3%}  {gap.max():,.0f}  {crossing:,.0f}")
-        if n in (7, 9):
+        if n in CASES:
             error.plot(
                 q / 1000,
                 100 * gap / exact,
-                color="#125473" if n == 7 else "#b35318",
+                color=CASES[n],
                 lw=2,
                 label=f"{n} segments",
             )
-        if n == 7:
+        if n == DEFAULT_HYBRID_SEGMENTS:
             cost.scatter(x[1:] / 1000, y[1:] / x[1:], s=23, color="#125473")
     cost.set_title("Investment per unit of capacity", loc="left", weight="bold")
     cost.set_ylabel("CAD 2020 per t/year")
     error.set_title("Hybrid investment underestimate", loc="left", weight="bold")
     error.set_ylabel("Share of continuous fixed capital (%)")
-    error.set_ylim(0, 2.35)
+    error.set_ylim(0, 9)
     for ax in (cost, error):
         ax.set_xscale("log")
         ax.set_xticks(
@@ -101,15 +106,19 @@ def main():
         ax.set_xlabel("Methanol capacity (thousand t/year)")
         ax.grid(axis="y", color="#dce4eb")
         ax.spines[["top", "right"]].set_visible(False)
-        ax.legend(frameon=False, loc="upper right", ncol=2 if ax is error else 1)
+        ax.legend(frameon=False, loc="upper right", ncol=3 if ax is error else 1)
     fig.savefig(
         Path(__file__).resolve().parents[1] / "docs/assets/methanol-hybrid.png", dpi=170
     )
     plt.close(fig)
-    print("Seven-segment endpoints (t/year, CAD2020)")
-    x, y, _ = hybrid_segments(7)
-    for capacity, investment in zip(x, y, strict=True):
-        print(f"{capacity:,.4f}  {investment:,.2f}")
+    print(
+        "Default endpoints (t/year, investment CAD2020, hybrid and IEA fixed CAD2020/year)"
+    )
+    x, y, _ = hybrid_segments()
+    fixed = synthesis_fixed_costs(x)
+    for row in zip(x, y, fixed["hybrid"], fixed["iea"], strict=True):
+        print("  ".join(f"{value:,.4f}" for value in row))
+    print("Residual variable CAD2020/t", nyari_variable_rates())
 
 
 if __name__ == "__main__":

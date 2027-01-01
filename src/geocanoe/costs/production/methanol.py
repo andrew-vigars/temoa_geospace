@@ -1,4 +1,4 @@
-"""Phase 9.2.1 synthesis-only comparisons. No changes to Gold.
+"""Methanol synthesis investment and operating comparisons outside Gold.
 
 Monetary amounts are whole currency units. Capacity is t/year at 8,760 h.
 """
@@ -19,6 +19,9 @@ EQUIPMENT_MEUR = {
     "Gas furnace": 1.67,
 }
 REFERENCE = 5_000 * 365
+DEFAULT_HYBRID_SEGMENTS = 5
+REFERENCE_STAFF_COST = 56 * (60_000 + 18_000)
+FIXED_FCI_SHARE = 0.015 + 0.005 + 0.005
 SCHEMME_BREAKS = (316_236, 474_792)
 SCHEMME_EXPONENTS = (0.691, 0.800, 0.991)
 PEC = sum(EQUIPMENT_MEUR.values()) * 1e6
@@ -37,8 +40,8 @@ def v4_schedule(q):
     total = 6.32 * purchased
     fixed = total / 1.47
     annual = total * 0.07 / (1 - 1.07**-30)
-    staffing = 56 * scale * (60_000 + 18_000)
-    om = staffing + (0.015 + 0.005 + 0.005) * fixed
+    staffing = REFERENCE_STAFF_COST * scale
+    om = staffing + FIXED_FCI_SHARE * fixed
     return dict(
         pec=purchased,
         capex=total,
@@ -110,7 +113,7 @@ def iea_methanol_rate():
     return 220.0 * model_conversion("USD", 2025)["multiplier"]
 
 
-def hybrid_segments(count, lower=10_000, upper=1_000_000):
+def hybrid_segments(count=DEFAULT_HYBRID_SEGMENTS, lower=10_000, upper=1_000_000):
     """Cumulative CAD2020 knots and peak relative shortfall from lower to upper.
 
     Pin both engineering breaks. Within each power-law band the relative
@@ -142,6 +145,30 @@ def hybrid_segments(count, lower=10_000, upper=1_000_000):
     ]
     x = np.concatenate(([0.0, lower], *bands))
     return x, nyari_schemme_fci(x), float(errors().max())
+
+
+def nyari_variable_rates():
+    """Residual CAD2020 per tonne produced, Nyári Tables 2 and 5, Eq. 19."""
+    # Treat catalyst density as particle density and deduct bed voids once.
+    bed_m3 = 4000 * np.pi * (0.1 / 2) ** 2 * 12
+    load_kg = bed_m3 * (1 - 0.68) * 1500
+    factor = model_conversion("EUR", 2018)["multiplier"] / REFERENCE
+    return dict(cooling=1_131_214 * factor, catalyst=load_kg * 8.8 / 3 * factor)
+
+
+def synthesis_fixed_costs(q):
+    """Alternative annual CAD2020 bills at nameplate q, including idle plants.
+
+    Evaluate at hybrid_segments() capacities to share the investment knots.
+    Only the hybrid uses V4 proportional staffing and Nyári Eq. 18.
+    """
+    fci = nyari_schemme_fci(q)
+    payroll = REFERENCE_STAFF_COST * model_conversion("EUR", 2018)["multiplier"]
+    q = np.asarray(q, dtype=float)
+    return dict(
+        hybrid=FIXED_FCI_SHARE * fci + payroll * (q / REFERENCE),
+        iea=0.03 * iea_methanol_rate() * q,
+    )
 
 
 def candidates():

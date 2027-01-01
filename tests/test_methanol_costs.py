@@ -16,8 +16,33 @@ from geocanoe.costs.production.methanol import (
     hybrid_segments,
     iea_methanol_rate,
     nyari_schemme_fci,
+    nyari_variable_rates,
+    synthesis_fixed_costs,
     v4_schedule,
 )
+
+
+def test_default_hybrid_fixed_costs_share_five_investment_intervals():
+    x, y, peak = hybrid_segments()
+    np.testing.assert_allclose(x, [0, 10000, 56234.8646, 316236, 474792, 1000000])
+    assert peak == pytest.approx(0.07423, abs=5e-6)
+    bills = synthesis_fixed_costs(x)
+    np.testing.assert_allclose(bills["hybrid"], 0.025 * y + 3.75604956 * x)
+    np.testing.assert_allclose(bills["iea"], 7.41879386 * x)
+    assert synthesis_fixed_costs(REFERENCE)["hybrid"] == pytest.approx(17_057_954.98)
+    q = np.geomspace(10000, 1000000, 1001)
+    # Linear payroll is exact, so only the FCI share contributes chord error.
+    np.testing.assert_allclose(
+        synthesis_fixed_costs(q)["hybrid"] - np.interp(q, x, bills["hybrid"]),
+        0.025 * (nyari_schemme_fci(q) - np.interp(q, x, y)),
+        atol=1e-8,
+    )
+
+
+def test_nyari_residual_excludes_upstream_inputs():
+    rates = nyari_variable_rates()
+    assert rates == pytest.approx(dict(cooling=0.97273257, catalyst=0.45643870))
+    assert sum(rates.values()) * REFERENCE == pytest.approx(2_608_237.56)
 
 
 def test_nyari_schemme_reference_and_interval_scaling():
