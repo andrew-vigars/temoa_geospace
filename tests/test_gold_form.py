@@ -472,3 +472,25 @@ def test_pipeline_forms_sweep_only_active_segment_counts():
     values.update(capex_segments='1')
     with pytest.raises(ValueError, match='capex_segments'):
         recipe_from_form(values, template)
+
+def test_methanol_matrix_roundtrip_and_inactive_segments(tmp_path):
+    values, template = inputs()
+    values.update(shares='0', emissions_policy='none', pipelines=False, disabled='',
+                  methanol_form='linear + piecewise-linear', methanol_segments='5,7,9')
+    cases = list(model_cases(recipe_from_form(values, template)))
+    assert len(cases) == 4
+    path = tmp_path / 'case.toml'
+    choices = []
+    for case in cases:
+        path.write_text(tomlkit.dumps(case['document']), encoding='utf-8')
+        model = load_model_config(ROOT / 'registry/model.toml', path)
+        settings = model.methanol_production
+        choices.append((settings.form, settings.segments))
+        assert model.h2_production.form == 'linear'
+    assert choices == [('linear', 5), ('piecewise-linear', 5),
+                       ('piecewise-linear', 7), ('piecewise-linear', 9)]
+    values['methanol_segments'] = '3'
+    with pytest.raises(ValueError, match='segments'):
+        recipe_from_form(values, template)
+    values['methanol_form'] = 'linear'
+    assert len(list(model_cases(recipe_from_form(values, template)))) == 1

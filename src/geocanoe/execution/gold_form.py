@@ -5,7 +5,7 @@ from copy import deepcopy
 import math
 import re
 
-from geocanoe.config.model_config import H2ProductionConfig, normalize_pipeline_form
+from geocanoe.config.model_config import H2ProductionConfig, MethanolProductionConfig, normalize_pipeline_form
 
 
 def validate_model_structure(document, defaults, *, allow_scenario=False):
@@ -199,6 +199,19 @@ def recipe_from_form(values, template):
         for option in options:
             H2ProductionConfig(**{**plant, field: option})
         assign('h2_production.' + field, options)
+    methanol = model.setdefault('methanol_production', {})
+    for field, default in vars(MethanolProductionConfig()).items():
+        methanol.setdefault(field, default)
+    forms = values.get('methanol_form', methanol['form']).split(' + ')
+    counts = [methanol['segments']]
+    if 'piecewise-linear' in forms:
+        text = str(values.get('methanol_segments', methanol['segments']))
+        counts = [integer(item.strip(), 'Methanol segments', 4) for item in text.split(',')]
+    for form in forms:
+        for count in counts:
+            MethanolProductionConfig(form=form, segments=count)
+    assign('methanol_production.form', forms)
+    assign('methanol_production.segments', counts)
     for key, default, count in [('capex', 'piecewise-linear', 5), ('h2_fixed_om', 'linear', 3)]:
         form = key + '_form'
         segments = key + '_segments'

@@ -38,6 +38,7 @@ MODEL_SECTIONS = {
     "synthetic_gasoline",
     "conventional_gasoline",
     "h2_production",
+    "methanol_production",
     "basemap",
     "transport_modes",
     "pipeline_costs",
@@ -242,6 +243,19 @@ class H2ProductionConfig:
 
 
 @dataclass(frozen=True)
+class MethanolProductionConfig:
+    """Synthesis technology, independent of hydrogen and transport choices."""
+    form: str = "piecewise-linear"
+    segments: int = 5
+
+    def __post_init__(self):
+        if self.form not in ("linear", "piecewise-linear"):
+            raise ValueError("[methanol_production].form must be linear or piecewise-linear")
+        if type(self.segments) is not int or self.segments < 4:
+            raise ValueError("[methanol_production].segments must be an integer of at least 4")
+
+
+@dataclass(frozen=True)
 class ModelConfig:
     """Validated non-spatial inputs shared by Gold construction and diagnostics.
 
@@ -264,6 +278,7 @@ class ModelConfig:
     source_path: Path
     synthetic_gasoline_minimum_national_share: float = 0.0
     h2_production: H2ProductionConfig = H2ProductionConfig()
+    methanol_production: MethanolProductionConfig = MethanolProductionConfig()
     conventional_gasoline_silver_config: str = "config/canoe_fuel/silver.toml"
 
 
@@ -409,6 +424,12 @@ def load_model_config(
     require_table(raw, "pipeline_costs").setdefault("penalty_profile", "legacy_reference_v1")
     for field in ("capex_form", "capex_segments", "h2_fixed_om_form", "h2_fixed_om_segments"):
         raw["pipeline_costs"].setdefault(field, getattr(ModelPipelineCostsConfig, field))
+    raw.setdefault("methanol_production", {})
+    methanol = require_table(raw, "methanol_production")
+    if set(methanol) - vars(MethanolProductionConfig()).keys():
+        raise ValueError("Unsupported settings in [methanol_production]")
+    for key, value in vars(MethanolProductionConfig()).items():
+        methanol.setdefault(key, value)
     production = raw.setdefault("h2_production", {})
     require_table(raw, "h2_production")
     if "scenario" in production:
@@ -567,6 +588,7 @@ def load_model_config(
 
     return ModelConfig(
         h2_production=H2ProductionConfig(**raw["h2_production"]),
+        methanol_production=MethanolProductionConfig(**raw["methanol_production"]),
         conventional_gasoline_silver_config=gasoline_config.strip(),
         synthetic_gasoline_minimum_national_share=synthetic_share,
         time=ModelTimeConfig(start_year=start_year, end_year=end_year),

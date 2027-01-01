@@ -76,7 +76,7 @@ from geocanoe.config import (
 from geocanoe.paths import find_project_root
 from geocanoe.config.project_config import ExistingNGROWConfig
 from geocanoe.config.model_config import H2ProductionConfig
-from geocanoe.schema import h2_production
+from geocanoe.schema import h2_production, methanol_production
 from geocanoe.geospatial.existing_ng_row import load_row_edges, attach_row_evidence
 from geocanoe.registry import Registry
 from geocanoe.regions import (
@@ -172,7 +172,7 @@ STORAGE_ELIGIBILITY_COLUMNS = {
     "qualitative": "has_qualitative_storage_evidence",
 }
 
-PLANT_TECHS = {"GSL_PLANT", "METOH_PLANT"}
+PLANT_TECHS = {"GSL_PLANT"}
 NODE_COSTVARIABLE_TECHS = ["ELC_GEN", "CO2_CAP", "GSL_BACKUP"]
 NODE_COSTINVEST_TECHS = ["ELC_GEN", "CO2_CAP"]
 
@@ -190,6 +190,7 @@ GENERALIZED_PIPELINE_COST_NOTE = (
 # geospatial topology and do not recreate the former grouped-site topology.
 EOS_INVESTMENT_COST_PARAMETERS = {
     "GSL_PLANT": {"a": 23334.0, "b": -0.4, "upper_vol": 1_000_000.0},
+    # Archived for V4 provenance tests only. Excluded from PLANT_TECHS.
     "METOH_PLANT": {"a": 4500.0, "b": -0.3663, "upper_vol": 1_000_000.0},
     "ELC_TRANS": {"a": 2000.0, "b": -0.3, "upper_vol": 1_000_000.0},
 }
@@ -341,6 +342,7 @@ class ResolvedSchemaConfig:
     conventional_gasoline_evidence: dict | None = None
     h2_production_settings: H2ProductionConfig = H2ProductionConfig()
     h2_production_evidence: dict | None = None
+    methanol_production_evidence: dict | None = None
 
 
 @dataclass
@@ -826,6 +828,7 @@ def resolve_schema_configuration(
         gasoline_config, model_config.time.start_year, model_config.time.end_year,
     )
     plant_evidence = h2_production.selection(model_config.h2_production)
+    methanol_evidence = methanol_production.selection(model_config)
     fingerprint = build_schema_fingerprint(
         build_config=build_config,
         model_config=model_config,
@@ -833,6 +836,7 @@ def resolve_schema_configuration(
         implementation_digest=implementation_digest,
         conventional_gasoline_identity=gasoline_evidence,
         h2_production_identity=plant_evidence,
+        methanol_production_identity=methanol_evidence,
     )
     if pipeline_impedance_path is not None:
         penalty_digest = hashlib.sha256(pipeline_impedance_path.with_suffix(".json").read_bytes()).hexdigest()
@@ -881,6 +885,7 @@ def resolve_schema_configuration(
         conventional_gasoline_evidence=gasoline_evidence,
         h2_production_settings=model_config.h2_production,
         h2_production_evidence=plant_evidence,
+        methanol_production_evidence=methanol_evidence,
         storage_eligibility=build_config.storage.eligibility,
         storage_use_capacity_bound=build_config.storage.use_capacity_bound,
         storage_capacity_mapping=build_config.storage.capacity_mapping,
@@ -979,6 +984,7 @@ def build_schema_fingerprint(
     implementation_digest: str | None = None,
     conventional_gasoline_identity: dict | None = None,
     h2_production_identity: dict | None = None,
+    methanol_production_identity: dict | None = None,
 ) -> str:
     """Hash effective configuration and implementation for artifact identity."""
 
@@ -987,6 +993,7 @@ def build_schema_fingerprint(
     payload = {
         "conventional_gasoline_inputs": conventional_gasoline_identity,
         "h2_production_inputs": h2_production_identity,
+        "methanol_production": methanol_production_identity or methanol_production.selection(model_config),
         "h2_production": asdict(model_config.h2_production),
         "methanol_recipe_sha256": hashlib.sha256(METHANOL_RECIPE_PATH.read_bytes()).hexdigest(),
         "generation_efficiency_sha256": hashlib.sha256(GEN_EFFICIENCIES_PATH.read_bytes()).hexdigest(),
@@ -6522,6 +6529,9 @@ def run_schema_build(
     h2_production.apply_costs(
         db_encoded, config.h2_production_settings, config.model_start_year,
         config.h2_production_evidence,
+    )
+    methanol_production.apply_costs(
+        db_encoded, config.methanol_production_evidence, config.model_start_year,
     )
 
     print("\nValidating encoded database...")

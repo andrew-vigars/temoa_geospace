@@ -38,6 +38,8 @@ At full output the two residuals total CAD 2.608 million/year. For a source chec
 
 ## Gold implementation boundary
 
+Phase 9.4 implemented the [Gold cost schedules and shared segment decisions](methanol-gold.md). The observations below describe the earlier audit and implementation plan.
+
 Both Phase 9.1.6 audit databases have 27,148 methanol investment rows across 6,787 regions and zero methanol rows in each of `cost_fixed`, `cost_fixed_eos` and `cost_variable`. The [legacy curve](production-audit.md) already includes annual fixed expenses in its source data. Replace it when introducing these charges. Leave upstream H₂ and gasoline untouched.
 
 For future Gold integration, evaluate fixed expenses at the same capacity knots as investment. Linear payroll interpolates exactly, so the five-interval peak absolute investment error of CAD 3.357 million implies up to CAD 83,936/year fixed understatement over the comparison range. Verify that TEMOA shares the segment decisions before assuming there is no extra computational cost. Charge the residual once per tonne of joint output. Test idle, partial-load and full-load cases. Keep seven- and nine-interval solves optional pending full-scale performance.

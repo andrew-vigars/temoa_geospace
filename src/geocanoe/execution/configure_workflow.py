@@ -171,6 +171,9 @@ class GoldConfigurator:
         self.field(p, 'plant_shape', 'Equipment scale reference', ['ALK', 'PEM', 'ALK + PEM'])
         self.field(p, 'plant_segments', 'H2 plant segments including origin')
         self.field(p, 'plant_maximum_mw', 'Maximum plant size per region (MWe)')
+        p = section('[methanol_production]')
+        self.field(p, 'methanol_form', 'Methanol costs (IEA linear / Nyari-Schemme piecewise)', ['linear', 'piecewise-linear', 'linear + piecewise-linear'])
+        self.field(p, 'methanol_segments', 'Methanol segments including origin (minimum 4)')
         p = section('[pipeline_costs]')
         self.field(p, 'impedance', 'Pipeline impedance scope', ['none', 'eos_capex_only', 'all_km_dependent'])
         self.field(p, 'penalty_profile', 'Pipeline penalty profile', ['literature_screening_v1'])
@@ -213,9 +216,9 @@ class GoldConfigurator:
         table_frame.pack(fill='both', expand=True)
         table_frame.columnconfigure(0, weight=1)
         table_frame.rowconfigure(0, weight=1)
-        columns = ('scenario', 'plant', 'share', 'policy', 'price', 'requirement', 'storage', 'cumulative', 'penalty_profile')
+        columns = ('scenario', 'plant', 'methanol', 'share', 'policy', 'price', 'requirement', 'storage', 'cumulative', 'penalty_profile')
         self.table = ttk.Treeview(table_frame, columns=columns, show='headings', height=8)
-        for key, title in zip(columns, ('Scenario', 'H2 plant investment', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t', 'Pipeline penalty profile')):
+        for key, title in zip(columns, ('Scenario', 'H2 plant investment', 'Methanol costs', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t', 'Pipeline penalty profile')):
             self.table.heading(key, text=title)
             self.table.column(key, width=350 if key == 'plant' else 140, minwidth=60)
         self.table.grid(row=0, column=0, sticky='nsew')
@@ -374,6 +377,7 @@ class GoldConfigurator:
                 raise ValueError('Remove the H2 production year axis. Silver uses IEA 2025 only.')
             validate_model_structure(raw['model'], defaults)
             raw['model']['h2_production'] = {**defaults['h2_production'], **raw['model'].get('h2_production', {})}
+            raw['model']['methanol_production'] = {**defaults['methanol_production'], **raw['model'].get('methanol_production', {})}
             for required in ('matrix', 'batch'):
                 if not isinstance(raw.get(required), dict):
                     raise ValueError(f'Experiment recipe requires a [{required}] table.')
@@ -434,6 +438,8 @@ class GoldConfigurator:
                       transmission=model['transport_modes'].get('transmission_enabled', False),
                       disabled=', '.join(model['transport_modes']['disabled_technologies']),
                       fallback=numeric('emissions.fallback_gasoline_emission_factor'))
+        values['methanol_form'] = choice('methanol_production.form')
+        values['methanol_segments'] = numeric('methanol_production.segments')
         for field in ('form', 'level', 'shape'):
             values['plant_' + field] = choice('h2_production.' + field)
         for field in ('segments', 'maximum_mw'):
@@ -506,6 +512,7 @@ class GoldConfigurator:
                   'penalty_profile': pipelines and any(
                       scope != 'none' for scope in str(self.variables['impedance'].get()).split(' + ')
                   )}
+        active['methanol_segments'] = 'piecewise-linear' in self.variables['methanol_form'].get()
         for field in ('shape', 'segments', 'maximum_mw'):
             active['plant_' + field] = 'piecewise-linear' in self.variables['plant_form'].get()
         for key in ('capex', 'h2_fixed_om'):
@@ -579,7 +586,9 @@ class GoldConfigurator:
             label = f"IEA 2025 / {plant['level']} / {plant['form']}"
             if plant['form'] == 'piecewise-linear':
                 label += f" / {plant['shape']} / {plant['segments']} seg / {plant['maximum_mw']:g} MW"
-            self.table.insert('', 'end', values=(case['document']['scenario']['id'], label, f"{case['share'] * 100:g}%",
+            methanol = case['document']['methanol_production']
+            methanol_label = 'IEA linear' if methanol['form'] == 'linear' else f"Hybrid / {methanol['segments']} seg"
+            self.table.insert('', 'end', values=(case['document']['scenario']['id'], label, methanol_label, f"{case['share'] * 100:g}%",
                               case['policy'], f"{case['price']:g}", case['storage_requirement'],
                               f"{case['storage_fraction'] * 100:g}%", f"{case['storage_cumulative']:g}",
                               case['document']['pipeline_costs'].get('penalty_profile', 'legacy_reference_v1')))

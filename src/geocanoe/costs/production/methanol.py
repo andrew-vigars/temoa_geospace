@@ -1,4 +1,4 @@
-"""Methanol synthesis investment and operating comparisons outside Gold.
+"""Methanol synthesis investment and operating costs for Gold and comparisons.
 
 Monetary amounts are whole currency units. Capacity is t/year at 8,760 h.
 """
@@ -156,6 +156,11 @@ def nyari_variable_rates():
     return dict(cooling=1_131_214 * factor, catalyst=load_kg * 8.8 / 3 * factor)
 
 
+def payroll_rate():
+    """V4 proportional staffing, annual CAD2020 per tonne/year of capacity."""
+    return REFERENCE_STAFF_COST * model_conversion("EUR", 2018)["multiplier"] / REFERENCE
+
+
 def synthesis_fixed_costs(q):
     """Alternative annual CAD2020 bills at nameplate q, including idle plants.
 
@@ -163,10 +168,9 @@ def synthesis_fixed_costs(q):
     Only the hybrid uses V4 proportional staffing and Nyári Eq. 18.
     """
     fci = nyari_schemme_fci(q)
-    payroll = REFERENCE_STAFF_COST * model_conversion("EUR", 2018)["multiplier"]
     q = np.asarray(q, dtype=float)
     return dict(
-        hybrid=FIXED_FCI_SHARE * fci + payroll * (q / REFERENCE),
+        hybrid=FIXED_FCI_SHARE * fci + payroll_rate() * q,
         iea=0.03 * iea_methanol_rate() * q,
     )
 

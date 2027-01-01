@@ -159,12 +159,19 @@ def solve(db, folder):
             pd.read_sql_query(f"SELECT * FROM {table}", conn)
             for table in ("output_flow_in", "output_flow_out", "output_net_capacity")
         ]
-    return *tables, eos
+    binaries = tuple(
+        sum(t == M for _, _, t, _ in family)
+        for family in (
+            model.v_cost_invest_eos_segment_binary,
+            model.v_cost_fixed_eos_segment_binary,
+        )
+    )
+    return *tables, eos, model.total_cost(), binaries
 
 
 def verify(db, results, source, sink, demand, imported):
     """Compare persisted TEMOA outputs with independent physical expectations."""
-    inputs, outputs, capacity, eos = results
+    inputs, outputs, capacity, eos = results[:4]
     caps = capacity.set_index(["region", "tech"], verify_integrity=True).capacity
 
     def check(actual, expected, label):
@@ -183,7 +190,10 @@ def verify(db, results, source, sink, demand, imported):
         check(flow(inputs, sink, M, comm), demand * amount, f"synthesis {comm}")
     check(flow(outputs, sink, M, "ch3oh"), demand, "methanol output")
     check(caps[sink, M], demand, "methanol capacity")
-    check(eos[sink, M], demand, "methanol EOS capacity")
+    if db["cost_invest_eos"].tech_or_group.eq(M).any():
+        check(eos[sink, M], demand, "methanol EOS capacity")
+    else:
+        assert (sink, M) not in eos and db["cost_invest"].tech.eq(M).sum() == 1
     check(flow(outputs, sink, C, "co2"), demand * 1.397, "capture")
     check(caps[sink, C], demand * 1.397, "capture capacity")
     hydrogen = demand * 0.192
@@ -226,7 +236,136 @@ def verify(db, results, source, sink, demand, imported):
     )
 
 
-def validate(database, source, sink, demand):
+def verify_costs(db, results, demand):
+    """Reprice a controlled output and compare against independent TEMOA runs."""
+    from geocanoe.costs.production.methanol import (
+        hybrid_segments,
+        iea_methanol_rate,
+        nyari_variable_rates,
+        synthesis_fixed_costs,
+    )
+
+    def pv(rate, years):
+        return sum((1 + rate) ** -i for i in range(1, years + 1))
+
+    def control(tables):
+        with TemporaryDirectory() as tmp:
+            return solve(tables, Path(tmp))
+
+    year, end = sorted(db["time_period"].period)
+    finance = db["metadata_real"].set_index("element").value
+    loan = pv(finance.default_loan_rate, 25)
+    discount = pv(finance.global_discount_rate, end - year)
+    capital_factor = pv(finance.global_discount_rate, min(end - year, 25)) / (
+        loan * discount
+    )
+    curve = db["cost_invest_eos"]
+    mask = curve.tech_or_group.eq(M)
+    count = int(mask.sum())
+    assert results[-1] == (count, 0)
+    if count:
+        x, fci, _ = hybrid_segments(count)
+        fixed = synthesis_fixed_costs(x)["hybrid"]
+        annual = np.interp(demand, x, fci * capital_factor + fixed)
+        # Explicit annual fixed EOS is only a verification control. It has
+        # a second set of binary decisions for the same physical capacity.
+        split = {k: v.copy() for k, v in db.items()}
+        rows = curve.loc[mask].sort_values("segment").copy()
+        np.testing.assert_allclose(rows.capacity_upper, x[1:])
+        rows["cost_lower"], rows["cost_upper"] = fci[:-1], fci[1:]
+        split["cost_invest_eos"].loc[rows.index] = rows
+        rows["cost_lower"], rows["cost_upper"] = fixed[:-1], fixed[1:]
+        rows["period"] = year
+        existing = db["cost_fixed_eos"]
+        split["cost_fixed_eos"] = (
+            rows if existing.empty else pd.concat([existing, rows], ignore_index=True)
+        )
+        split["cost_fixed"] = db["cost_fixed"].loc[db["cost_fixed"].tech.ne(M)]
+        reference = control(split)
+        assert reference[-1] == (count, count)
+        np.testing.assert_allclose(results[-2], reference[-2], rtol=1e-9, atol=0.01)
+    else:
+        annual = (
+            demand * iea_methanol_rate() * capital_factor
+            + synthesis_fixed_costs(demand)["iea"]
+        )
+    variable = demand * sum(nyari_variable_rates().values())
+    free = dict(db)
+    for name in ("cost_invest", "cost_fixed", "cost_variable", "cost_invest_eos"):
+        table = db[name]
+        key = "tech" if "tech" in table else "tech_or_group"
+        free[name] = table.loc[table[key].ne(M)].copy()
+    delta = results[-2] - control(free)[-2]
+    np.testing.assert_allclose(
+        delta, (annual + variable) * discount, rtol=1e-7, atol=0.01
+    )
+    # Keep the full plant installed while dialling down actual production.
+    floor = pd.DataFrame(
+        [
+            dict(
+                region=db["demand"].region.item(),
+                period=year,
+                tech_or_group=M,
+                operator="ge",
+                capacity=demand,
+            )
+        ]
+    )
+    for utilization in (0.5, 0.0):
+        reduced = dict(
+            db,
+            demand=db["demand"].assign(demand=demand * utilization),
+            limit_capacity=pd.concat([db["limit_capacity"], floor], ignore_index=True),
+        )
+        if utilization == 0:
+            # TEMOA's flow writer requires a nonempty flow register. Give both
+            # idle controls the same independent 1 MWh load on the wind plant.
+            for name, field, original, changes in [
+                ("commodity", "name", "ch3oh", dict(name="audit_load", units="MWh")),
+                ("technology", "tech", H, dict(tech="AUDIT_LOAD")),
+                (
+                    "efficiency",
+                    "tech",
+                    H,
+                    dict(tech="AUDIT_LOAD", efficiency=1.0, output_comm="audit_load"),
+                ),
+                (
+                    "demand",
+                    "commodity",
+                    "ch3oh",
+                    dict(commodity="audit_load", demand=1.0),
+                ),
+            ]:
+                table = reduced[name]
+                extra = table.loc[table[field].eq(original)].assign(**changes)
+                reduced[name] = pd.concat([table, extra], ignore_index=True)
+        priced = control(reduced)
+        baseline = control(
+            {
+                **reduced,
+                **{
+                    k: free[k]
+                    for k in (
+                        "cost_invest",
+                        "cost_fixed",
+                        "cost_variable",
+                        "cost_invest_eos",
+                    )
+                },
+            }
+        )
+        np.testing.assert_allclose(
+            priced[-2] - baseline[-2],
+            (annual + utilization * variable) * discount,
+            rtol=1e-7,
+            atol=0.01,
+        )
+    print(
+        f"PASS synthesis NPV {delta:,.2f} CAD2020, investment/fixed binaries {results[-1]}"
+    )
+
+
+def validate(database, source, sink, demand, costs=False):
     if source == sink or not np.isfinite(demand) or demand <= 0:
         raise ValueError(
             "Provide distinct connected nodes and positive finite annual demand."
@@ -238,7 +377,10 @@ def validate(database, source, sink, demand):
         for start, fraction in [(sink, 0), (source, 1), (source, 0.5)]:
             db = extract(conn, start, sink, demand, fraction)
             with TemporaryDirectory() as tmp:
-                verify(db, solve(db, Path(tmp)), start, sink, demand, fraction)
+                results = solve(db, Path(tmp))
+                verify(db, results, start, sink, demand, fraction)
+                if costs and not fraction:
+                    verify_costs(db, results, demand)
 
 
 if __name__ == "__main__":
@@ -249,5 +391,10 @@ if __name__ == "__main__":
     parser.add_argument(
         "--demand", type=float, default=100_000, help="tonnes of methanol per year"
     )
+    parser.add_argument(
+        "--costs",
+        action="store_true",
+        help="Compare local synthesis NPV with control solves",
+    )
     args = parser.parse_args()
-    validate(args.database, args.source, args.sink, args.demand)
+    validate(args.database, args.source, args.sink, args.demand, args.costs)

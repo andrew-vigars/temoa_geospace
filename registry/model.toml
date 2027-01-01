@@ -112,6 +112,11 @@ segments = 8
 # Only piecewise-linear investment has a finite capacity domain.
 maximum_mw = 1000.0
 
+[methanol_production]
+# IEA linear or Nyari-Schemme piecewise-linear. Count includes the origin interval.
+form = "piecewise-linear"
+segments = 5
+
 [pipeline_costs]
 # Shape controls apply before stacking. Segment counts include the zero-origin
 # interval and are inactive for linear costs. Variable O&M stays linear.

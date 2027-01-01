@@ -63,6 +63,8 @@ def model_cases(settings):
         if doc.get('h2_production', {}).get('form') == 'linear':
             for field in ('shape', 'segments', 'maximum_mw'):
                 doc['h2_production'][field] = settings['model']['h2_production'][field]
+        if doc.get('methanol_production', {}).get('form') == 'linear':
+            doc['methanol_production']['segments'] = settings['model']['methanol_production']['segments']
         costs = doc['pipeline_costs']
         for key in ('capex', 'h2_fixed_om'):
             if key + '_form' in costs:
