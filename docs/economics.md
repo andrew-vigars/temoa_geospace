@@ -10,6 +10,19 @@ Monetary scales are converted separately; physical units must be normalized
 by the calling adapter. Model vintage and technology projection year do not
 select the exchange rate. CAD exchange entries are 1.
 
+## Cost terminology in Gold
+
+Use **linear** and **piecewise-linear** for the form of the total cost function.
+With `linear`, a constant unit rate multiplies new capacity for investment,
+installed capacity for annual fixed O&M, or actual output for variable O&M.
+Here “fixed” means independent of utilization at a given installed capacity.
+
+With `piecewise-linear`, TEMOA interpolates between total costs at successive
+capacity or output levels. The slope of each segment is the incremental cost
+per unit within that interval. It can differ from the average cost per unit.
+See the [methanol example](methanol-gold.md) for the distinction between the
+cost source and the selected form.
+
 ## Master price year and coverage
 
 The master setting is `target_year` in `registry/economics.toml`. Keep it at 2020 for current model tables. The general converter accepts other covered years. The model-facing `model_conversion` checks that the selected year, currency and scale agree with the CAD2020 column and unit contracts. A different year requires coordinated schema migration and regeneration. The preconverted workbook must also match the target. Changing `last_year` only extends source coverage.

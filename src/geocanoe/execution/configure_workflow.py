@@ -172,7 +172,7 @@ class GoldConfigurator:
         self.field(p, 'plant_segments', 'H2 plant segments including origin')
         self.field(p, 'plant_maximum_mw', 'Maximum plant size per region (MWe)')
         p = section('[methanol_production]')
-        self.field(p, 'methanol_form', 'Methanol costs (IEA linear / Nyari-Schemme piecewise)', ['linear', 'piecewise-linear', 'linear + piecewise-linear'])
+        self.field(p, 'methanol_form', 'Methanol costs (IEA linear / Nyari-Schemme piecewise-linear)', ['linear', 'piecewise-linear', 'linear + piecewise-linear'])
         self.field(p, 'methanol_segments', 'Methanol segments including origin (minimum 4)')
         p = section('[pipeline_costs]')
         self.field(p, 'impedance', 'Pipeline impedance scope', ['none', 'eos_capex_only', 'all_km_dependent'])
@@ -220,7 +220,7 @@ class GoldConfigurator:
         self.table = ttk.Treeview(table_frame, columns=columns, show='headings', height=8)
         for key, title in zip(columns, ('Scenario', 'H2 plant investment', 'Methanol costs', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t', 'Pipeline penalty profile')):
             self.table.heading(key, text=title)
-            self.table.column(key, width=350 if key == 'plant' else 140, minwidth=60)
+            self.table.column(key, width={'plant': 350, 'methanol': 210}.get(key, 140), minwidth=60)
         self.table.grid(row=0, column=0, sticky='nsew')
         scroll = ttk.Scrollbar(table_frame, orient='vertical', command=self.table.yview)
         self.table.configure(yscrollcommand=scroll.set)
@@ -587,7 +587,7 @@ class GoldConfigurator:
             if plant['form'] == 'piecewise-linear':
                 label += f" / {plant['shape']} / {plant['segments']} seg / {plant['maximum_mw']:g} MW"
             methanol = case['document']['methanol_production']
-            methanol_label = 'IEA linear' if methanol['form'] == 'linear' else f"Hybrid / {methanol['segments']} seg"
+            methanol_label = 'IEA linear' if methanol['form'] == 'linear' else f"Hybrid piecewise-linear / {methanol['segments']} seg"
             self.table.insert('', 'end', values=(case['document']['scenario']['id'], label, methanol_label, f"{case['share'] * 100:g}%",
                               case['policy'], f"{case['price']:g}", case['storage_requirement'],
                               f"{case['storage_fraction'] * 100:g}%", f"{case['storage_cumulative']:g}",

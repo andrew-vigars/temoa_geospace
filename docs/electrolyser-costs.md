@@ -8,7 +8,7 @@ In `geocanoe-config`, select the Gold tab and expand the settings for `[h2_produ
 
 | Gold control | Default | Interpretation |
 | --- | --- | --- |
-| Plant CAPEX | linear | Ordinary investment or piecewise-linear EOS investment, mutually exclusive |
+| Plant CAPEX | linear | Choose linear or piecewise-linear investment |
 | Installed cost | middle | Low, middle or high at the reference size |
 | Equipment reference | ALK | ALK or PEM curvature for one generic plant, only with EOS |
 | Segments | 8 | Includes the origin interval. Comma-separated counts work in matrix mode. |
