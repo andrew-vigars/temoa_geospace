@@ -37,6 +37,7 @@ MODEL_SECTIONS = {
     "storage",
     "synthetic_gasoline",
     "conventional_gasoline",
+    "h2_production",
     "basemap",
     "transport_modes",
     "pipeline_costs",
@@ -217,6 +218,30 @@ class ModelScenarioConfig:
 
 
 @dataclass(frozen=True)
+class H2ProductionConfig:
+    """One production technology with independent investment and scale cases."""
+    form: str = "linear"
+    level: str = "middle"
+    shape: str = "ALK"
+    segments: int = 8
+    maximum_mw: float = 1000.0
+
+    def __post_init__(self):
+        for key, choices in {
+            "form": ("linear", "piecewise-linear"),
+            "level": ("low", "middle", "high"),
+            "shape": ("ALK", "PEM"),
+        }.items():
+            if getattr(self, key) not in choices:
+                raise ValueError(f"[h2_production].{key} must be one of {choices}")
+        if type(self.segments) is not int or self.segments < 2:
+            raise ValueError("[h2_production].segments must be an integer of at least 2")
+        if (type(self.maximum_mw) not in (float, int) or not math.isfinite(self.maximum_mw)
+                or self.maximum_mw <= 20):
+            raise ValueError("[h2_production].maximum_mw must exceed 20 MW")
+
+
+@dataclass(frozen=True)
 class ModelConfig:
     """Validated non-spatial inputs shared by Gold construction and diagnostics.
 
@@ -238,6 +263,7 @@ class ModelConfig:
     scenario: ModelScenarioConfig
     source_path: Path
     synthetic_gasoline_minimum_national_share: float = 0.0
+    h2_production: H2ProductionConfig = H2ProductionConfig()
     conventional_gasoline_silver_config: str = "config/canoe_fuel/silver.toml"
 
 
@@ -383,6 +409,12 @@ def load_model_config(
     require_table(raw, "pipeline_costs").setdefault("penalty_profile", "legacy_reference_v1")
     for field in ("capex_form", "capex_segments", "h2_fixed_om_form", "h2_fixed_om_segments"):
         raw["pipeline_costs"].setdefault(field, getattr(ModelPipelineCostsConfig, field))
+    production = raw.setdefault("h2_production", {})
+    require_table(raw, "h2_production")
+    if "scenario" in production:
+        raise ValueError("Remove [h2_production].scenario. Silver uses IEA 2025 only.")
+    for key, value in vars(H2ProductionConfig()).items():
+        production.setdefault(key, value)
     raw.setdefault("synthetic_gasoline", {"minimum_national_share": 0.0})
     raw.setdefault("conventional_gasoline", {"silver_config": "config/canoe_fuel/silver.toml"})
 
@@ -534,6 +566,7 @@ def load_model_config(
     }
 
     return ModelConfig(
+        h2_production=H2ProductionConfig(**raw["h2_production"]),
         conventional_gasoline_silver_config=gasoline_config.strip(),
         synthetic_gasoline_minimum_national_share=synthetic_share,
         time=ModelTimeConfig(start_year=start_year, end_year=end_year),

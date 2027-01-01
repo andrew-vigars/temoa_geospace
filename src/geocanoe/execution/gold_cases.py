@@ -60,6 +60,9 @@ def model_cases(settings):
             doc['storage']['point_source_fraction'] = 0
         if requirement != 'minimum_cumulative_activity':
             doc['storage']['minimum_cumulative_activity'] = 0
+        if doc.get('h2_production', {}).get('form') == 'linear':
+            for field in ('shape', 'segments', 'maximum_mw'):
+                doc['h2_production'][field] = settings['model']['h2_production'][field]
         costs = doc['pipeline_costs']
         for key in ('capex', 'h2_fixed_om'):
             if key + '_form' in costs:

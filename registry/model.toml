@@ -103,6 +103,15 @@ transmission_enabled = false
 # For local H2 supply at synthesis nodes, override with ["H2_PIPE", "H2_TRUCK"].
 disabled_technologies = []
 
+[h2_production]
+# IEA 2025 installed investment schedule for one generic plant. Fixed O&M stays linear.
+form = "linear"
+level = "middle"
+shape = "ALK"
+segments = 8
+# Only piecewise-linear investment has a finite capacity domain.
+maximum_mw = 1000.0
+
 [pipeline_costs]
 # Shape controls apply before stacking. Segment counts include the zero-origin
 # interval and are inactive for linear costs. Variable O&M stays linear.

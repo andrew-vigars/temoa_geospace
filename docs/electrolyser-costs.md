@@ -2,6 +2,33 @@
 
 Implementation and research record for the [production audit](production-audit.md). Equipment capacity refers to electrical input. ALK, AEL and AWE denote alkaline electrolysis here. Keep the untraceable legacy workbook for a later comparison of complete hydrogen costs only.
 
+## Running H₂ production through Silver and Gold
+
+In `geocanoe-config`, select the Gold tab and expand the settings for `[h2_production]`. For the existing provincial grid use `config/build_profiles/prov-default.toml` and 30 km projected resolution. The general registry still uses 25 km. Generate a **new** plan to use these controls. Older recipes without the section inherit the new defaults when loaded. Previously solved databases remain historical results.
+
+| Gold control | Default | Interpretation |
+| --- | --- | --- |
+| Plant CAPEX | linear | Ordinary investment or piecewise-linear EOS investment, mutually exclusive |
+| Installed cost | middle | Low, middle or high at the reference size |
+| Equipment reference | ALK | ALK or PEM curvature for one generic plant, only with EOS |
+| Segments | 8 | Includes the origin interval. Comma-separated counts work in matrix mode. |
+| Maximum electrical MW | 1,000 | Hard upper bound per region for EOS only. The linear case has no corresponding EOS bound. |
+
+The single-period model uses the IEA 2025 installed costs for both CAPEX forms and fixed O&M. Bronze retains the 2030 STEPS projections for future comparisons. The cost year is independent of the simulation period. When migrating an older recipe, remove the H₂ production `scenario` field and any `h2_production.scenario` matrix axis before creating a new plan.
+
+Sensitivity matrices combine levels and forms. For example, both forms, all three levels, two shapes and counts 4 and 8 produce 15 distinct cases. Linear cases ignore shape, segment count and upper bound. The preview displays each effective choice. Plant costs remain active when pipelines are disabled.
+
+Gold converts the electrical rate to cost per annual tonne using `1,000 / (8,760 × efficiency)`, where the existing efficiency is 1/51.2 tonnes per MWh. The default investment is CAD2020 14,519.36 per tonne/year of capacity and fixed O&M is CAD2020 435.58 per tonne/year of capacity annually. The IEA efficiency metadata does not override the model energy balance. Power remains an upstream input. No second compression, stack replacement or variable cost is added.
+
+Gold uses linear fixed O&M at 3% of the chosen reference rate for both investment forms. The piecewise-linear case uses cumulative investment endpoints only, running from zero through the 20 MW reference (3,421.875 tonnes/year). For three or more segments the first positive knot is 0.25 MW. Two segments join zero, the reference and the maximum. The default upper bound is 171,093.75 tonnes/year. It extrapolates beyond the supplemental quotes. Check sites near the upper bound when comparing forms and increase it if necessary. This wider domain differs from the 1–100 MW Bronze screening table.
+
+Silver verifies the controlled input checksums and current monetary basis, then publishes the three 2025 cost levels in real 2020 CAD and both shape parameter sets to `data_files/processed/costs/production/h2/production.json`. Changing a Gold case does not require a Silver rebuild. Gold verifies the selected evidence, records it in the resolved manifest and includes it in the artifact fingerprint. To rebuild after changing source inputs, use **Prepare H2 production** in the Silver panel followed by Silver, or run the following commands.
+
+```powershell
+python -m geocanoe.costs.production.prepare
+python scripts/build_silver.py --config config/build_profiles/prov-default.toml --stages h2_production_costs
+```
+
 ## Standalone Bronze production costs
 
 The single technology is `H2_PLANT`. Source choice and curve representation are separate decisions. The [IEA annex, p. 6](https://www.iea.org/files/87b916e3-4dc8-422b-be82-f5ffebe543ff/GlobalHydrogenReview2026_AssumptionsAnnex.pdf#page=6) supplies installed prices. [Reksten et al.](https://doi.org/10.1016/j.ijhydene.2022.08.306) supply scale dependence for equipment. At a fixed installation year the normalized ratio cancels their learning factor. The installed piecewise-linear curve combines the two with the Phase 8.7 share proxies. It is a GeoCANOE scenario. Neither publication supplies these exact installed segments.
@@ -48,7 +75,7 @@ Optionally add `--supplement "path/to/PEM_ALK_Capex_supp.xlsx"` to verify the pi
 
 **Monetary basis.** Treat both IEA 2026 scenarios as **USD2025 (inferred)**. The [production assumptions, p. 6](https://www.iea.org/files/87b916e3-4dc8-422b-be82-f5ffebe543ff/GlobalHydrogenReview2026_AssumptionsAnnex.pdf#page=6) label CAPEX in USD/kWe without specifying the price year. The same edition's [investment chart](https://www.iea.org/data-and-statistics/charts/investment-in-electrolyser-and-ccus-projects-2021-2026) and [summary dashboard](https://www.iea.org/reports/global-hydrogen-review-2026/progress-summary-dashboard) express investments in 2025 dollars. We adopt that convention for installed capital and associated fixed O&M. The 2030 STEPS column represents technology change at constant prices. Both scenarios require 2025 FX and GDP observations. Reksten equipment estimates remain in USD2020.
 
-**Integration boundary.** The [shared policy](economics.md) applies the 2025 annual average and GDP ratio once. Installed tables retain USD and parallel CAD2020 columns. Low, middle and high investment rates in CAD2020/kW are 2,158.19 / 2,484.17 / 2,810.15 for 2025 and 1,618.65 / 1,860.32 / 2,101.99 for 2030 STEPS. Verify compression scope and convert electrical capacity to the Gold capacity basis consistently with the chosen efficiency and availability. The layer does not charge electricity, stack replacement, export compression or variable O&M separately. Pipeline equations remain unchanged.
+**Integration boundary.** The [shared policy](economics.md) applies the 2025 annual average and GDP ratio once. Installed tables retain USD and parallel CAD2020 columns. Low, middle and high investment rates in CAD2020/kW are 2,158.19 / 2,484.17 / 2,810.15 for 2025 and 1,618.65 / 1,860.32 / 2,101.99 for 2030 STEPS. Verify compression scope and convert electrical capacity to the Gold capacity basis consistently with the chosen efficiency and availability. The layer does not charge electricity, stack replacement, export compression or variable O&M separately. Silver and Gold use the 2025 rates only. Pipeline equations remain unchanged.
 
 ## Phase 8.8 — Piecewise-linear investment at a 20 MW reference
 

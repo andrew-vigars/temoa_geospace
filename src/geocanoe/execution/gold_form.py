@@ -5,7 +5,7 @@ from copy import deepcopy
 import math
 import re
 
-from geocanoe.config.model_config import normalize_pipeline_form
+from geocanoe.config.model_config import H2ProductionConfig, normalize_pipeline_form
 
 
 def validate_model_structure(document, defaults, *, allow_scenario=False):
@@ -183,6 +183,22 @@ def recipe_from_form(values, template):
         path = f'pipeline_costs.eos_stack_counts.{tech.upper()}_PIPE'
         assign(path, [integer(s.strip(), key) for s in values[key].split(',')] if values['pipelines']
                else [model['pipeline_costs']['eos_stack_counts'][f'{tech.upper()}_PIPE']])
+    plant = model.setdefault('h2_production', vars(H2ProductionConfig()).copy())
+    for field, default in vars(H2ProductionConfig()).items():
+        plant.setdefault(field, default)
+    for field in ('form', 'level', 'shape', 'segments', 'maximum_mw'):
+        text = str(values.get('plant_' + field, plant[field]))
+        if field in ('shape', 'segments', 'maximum_mw') and 'piecewise-linear' not in axes.get('h2_production.form', [plant['form']]):
+            options = [plant[field]]
+        elif field == 'segments':
+            options = [integer(item.strip(), 'H2 plant segments', 2) for item in text.split(',')]
+        elif field == 'maximum_mw':
+            options = numbers(text, 'Maximum H2 plant MW')
+        else:
+            options = text.split(' + ')
+        for option in options:
+            H2ProductionConfig(**{**plant, field: option})
+        assign('h2_production.' + field, options)
     for key, default, count in [('capex', 'piecewise-linear', 5), ('h2_fixed_om', 'linear', 3)]:
         form = key + '_form'
         segments = key + '_segments'

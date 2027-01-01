@@ -74,6 +74,8 @@ from geocanoe.config import (
 )
 from geocanoe.paths import find_project_root
 from geocanoe.config.project_config import ExistingNGROWConfig
+from geocanoe.config.model_config import H2ProductionConfig
+from geocanoe.schema import h2_production
 from geocanoe.geospatial.existing_ng_row import load_row_edges, attach_row_evidence
 from geocanoe.registry import Registry
 from geocanoe.regions import (
@@ -335,6 +337,8 @@ class ResolvedSchemaConfig:
     synthetic_gasoline_minimum_national_share: float = 0.0
     conventional_gasoline_silver_config: Path | None = None
     conventional_gasoline_evidence: dict | None = None
+    h2_production_settings: H2ProductionConfig = H2ProductionConfig()
+    h2_production_evidence: dict | None = None
 
 
 @dataclass
@@ -816,12 +820,14 @@ def resolve_schema_configuration(
     _, gasoline_evidence = load_price_bundle(
         gasoline_config, model_config.time.start_year, model_config.time.end_year,
     )
+    plant_evidence = h2_production.selection(model_config.h2_production)
     fingerprint = build_schema_fingerprint(
         build_config=build_config,
         model_config=model_config,
         basemap_stem=basemap_stem,
         implementation_digest=implementation_digest,
         conventional_gasoline_identity=gasoline_evidence,
+        h2_production_identity=plant_evidence,
     )
     if pipeline_impedance_path is not None:
         penalty_digest = hashlib.sha256(pipeline_impedance_path.with_suffix(".json").read_bytes()).hexdigest()
@@ -868,6 +874,8 @@ def resolve_schema_configuration(
         gasoline_demand_path=gasoline_demand_path,
         conventional_gasoline_silver_config=gasoline_config,
         conventional_gasoline_evidence=gasoline_evidence,
+        h2_production_settings=model_config.h2_production,
+        h2_production_evidence=plant_evidence,
         storage_eligibility=build_config.storage.eligibility,
         storage_use_capacity_bound=build_config.storage.use_capacity_bound,
         storage_capacity_mapping=build_config.storage.capacity_mapping,
@@ -965,6 +973,7 @@ def build_schema_fingerprint(
     basemap_stem: str,
     implementation_digest: str | None = None,
     conventional_gasoline_identity: dict | None = None,
+    h2_production_identity: dict | None = None,
 ) -> str:
     """Hash effective configuration and implementation for artifact identity."""
 
@@ -972,6 +981,8 @@ def build_schema_fingerprint(
     silver.pop("source_path", None)
     payload = {
         "conventional_gasoline_inputs": conventional_gasoline_identity,
+        "h2_production_inputs": h2_production_identity,
+        "h2_production": asdict(model_config.h2_production),
         "commodities": {
             "path": str(COMMODITIES_PATH.relative_to(PROJECT_ROOT)),
             "sha256": hashlib.sha256(COMMODITIES_PATH.read_bytes()).hexdigest(),
@@ -6469,6 +6480,11 @@ def run_schema_build(
     if curves is not None:
         pipeline_curves.apply_forms(db_encoded, canonical.pipeline_links, curves,
                                    config.pipeline_eos_stack_counts, config.model_start_year)
+
+    h2_production.apply_costs(
+        db_encoded, config.h2_production_settings, config.model_start_year,
+        config.h2_production_evidence,
+    )
 
     print("\nValidating encoded database...")
     validate_encoded_gasoline(

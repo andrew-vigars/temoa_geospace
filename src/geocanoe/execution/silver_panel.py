@@ -152,7 +152,8 @@ class SilverPanel(ttk.Frame):
         bar.pack(fill='x', pady=6)
         for label, command in [('Load profile…', self.load), ('Save profile', self.save),
                                ('Validate inputs', lambda: self.start(True)), ('Build Silver', lambda: self.start(False)),
-                               ('Prepare pipeline CSVs', lambda: self.start(False, prepare_model=True))]:
+                               ('Prepare pipeline CSVs', lambda: self.start(False, prepare_model=True)),
+                               ('Prepare H2 production', lambda: self.start(False, prepare_plant=True))]:
             button = ttk.Button(bar, text=label, command=command)
             button.pack(side='left', padx=(0, 8))
             self.actions.append(button)
@@ -507,7 +508,7 @@ class SilverPanel(ttk.Frame):
                 for widget, normal in widgets:
                     widget.configure(state='disabled' if busy or self.busy or inactive else normal)
 
-    def start(self, validate_only, *, prepare_model=False):
+    def start(self, validate_only, *, prepare_model=False, prepare_plant=False):
         """Launch input validation, a Silver build or explicit H2-table preparation.
 
         ``validate_only`` selects validation instead of construction;
@@ -529,7 +530,10 @@ class SilverPanel(ttk.Frame):
             if validate_only:
                 command.append('--validate-only')
             label = 'Silver input validation' if validate_only else 'Silver build'
-            if prepare_model:
+            if prepare_plant:
+                command = [sys.executable, '-m', 'geocanoe.costs.production.prepare']
+                label = 'H2 production cost preparation'
+            elif prepare_model:
                 model_config = self.fields[('h2_pipeline_costs', 'model_config')][0].get()
                 command = [sys.executable, '-m', 'geocanoe.costs.pipelines.prepare',
                            '--h2-config', model_config]

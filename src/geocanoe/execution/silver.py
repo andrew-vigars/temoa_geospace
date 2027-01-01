@@ -259,6 +259,7 @@ STAGE_MODULE_NAMES = {
     "emissions": "geocanoe.emissions.facilities",
     "h2_pipeline_costs": "geocanoe.costs.pipelines.h2.capacity_costs",
     "h2_pipeline_cost_models": "geocanoe.costs.pipelines.h2.cost_models",
+    "h2_production_costs": "geocanoe.costs.production.h2.silver",
     "co2_pipeline_costs": "geocanoe.costs.pipelines.co2.silver",
     "basemaps": "geocanoe.geospatial.basemaps",
     "aboriginal_lands": "geocanoe.geospatial.aboriginal_lands",
@@ -281,6 +282,7 @@ SILVER_STAGE_ORDER = (
     "emissions",
     "h2_pipeline_costs",
     "h2_pipeline_cost_models",
+    "h2_production_costs",
     "co2_pipeline_costs",
     "roads",
     "basemaps",
@@ -309,6 +311,7 @@ SILVER_STAGE_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     "emissions": (),
     "h2_pipeline_costs": (),
     "h2_pipeline_cost_models": ("h2_pipeline_costs",),
+    "h2_production_costs": (),
     "co2_pipeline_costs": (),
     "basemaps": ("roads",),
     "aboriginal_lands": ("basemaps",),
@@ -339,6 +342,7 @@ EXTERNAL_INPUT_DEPENDENCIES: dict[str, tuple[str, ...]] = {
     ),
     "h2_pipeline_costs": ("H2 Python engineering model TOML assumptions",),
     "h2_pipeline_cost_models": (),
+    "h2_production_costs": ("verified H2 production costs",),
     "co2_pipeline_costs": ("verified CO2 engineering observations",),
     "basemaps": ("raw provincial boundary shapefile",),
     "aboriginal_lands": (
@@ -568,6 +572,12 @@ def build_stage_executors(
                 "h2_pipeline_costs",
             ),
             pass_config=True,
+        ),
+        "h2_production_costs": FunctionExecutor(
+            require_stage_callable(
+                stage_modules["h2_production_costs"], "build", "h2_production_costs"
+            ),
+            pass_config=False,
         ),
         "co2_pipeline_costs": FunctionExecutor(
             require_stage_callable(
@@ -1046,6 +1056,15 @@ def validate_external_inputs(
         status, details = "invalid", str(error)
     checks.append({"stage": "h2_pipeline_costs", "input": "verified fixed H2 model CSVs", "path": PROJECT_ROOT / config.h2_pipeline_costs_config,
                    "status": status, "details": details})
+
+    plants = stage_modules["h2_production_costs"]
+    try:
+        plants.bronze_inputs()
+        status, details = "found", None
+    except (OSError, ValueError, KeyError) as error:
+        status, details = "invalid", str(error)
+    checks.append({"stage": "h2_production_costs", "input": "verified H2 production costs",
+                   "path": plants.default_config_path(), "status": status, "details": details})
 
     co2 = stage_modules["co2_pipeline_costs"]
     try:

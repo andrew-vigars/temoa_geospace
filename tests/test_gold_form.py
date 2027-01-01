@@ -145,6 +145,18 @@ def test_ui_defaults_to_model_and_previews_without_building(monkeypatch, tmp_pat
     window.withdraw()
     try:
         app = configurator(window, ROOT, ROOT / 'registry/model.toml')
+        assert 'plant_scenario' not in app.variables
+        assert app.variables['plant_level'].get() == 'middle'
+        assert app.variables['plant_form'].get() == 'linear'
+        assert app.field_widgets['plant_segments'][0].instate(['disabled'])
+        app.variables['plant_form'].set('piecewise-linear')
+        assert not app.field_widgets['plant_segments'][0].instate(['disabled'])
+        app.variables['plant_level'].set('high')
+        _, plant_cases = app.validated()
+        app.show_cases(plant_cases)
+        assert 'high / piecewise-linear' in app.table.item(app.table.get_children()[0], 'values')[1]
+        app.variables['plant_level'].set('middle')
+        app.variables['plant_form'].set('linear')
         assert app.variables['penalty_profile'].get() == 'literature_screening_v1'
         assert {'literature_screening_v1', 'literature_screening_masked_v1'} <= set(app.field_widgets['penalty_profile'][0]['values'])
         for field in ('penalty_profile', 'emissions_policy', 'storage_requirement', 'row_cost_model', 'row_penalty_policy'):
@@ -418,6 +430,30 @@ def test_registered_workflow_command_loads_outside_repository(tmp_path):
         capture_output=True, text=True, check=True,
     )
     assert "--tab {silver,gold,temoa}" in result.stdout
+
+
+def test_h2_plant_axes_are_independent_of_transport_and_skip_inactive_choices(tmp_path):
+    values, template = inputs()
+    values.update(shares='0', emissions_policy='none', pipelines=False, disabled='',
+                  plant_form='linear + piecewise-linear', plant_level='low + middle + high',
+                  plant_shape='ALK + PEM', plant_segments='4,8')
+    cases = list(model_cases(recipe_from_form(values, template)))
+    assert len(cases) == 15
+    assert all('scenario' not in case['document']['h2_production'] for case in cases)
+    path = tmp_path / 'case.toml'
+    for case in cases:
+        path.write_text(tomlkit.dumps(case['document']), encoding='utf-8')
+        parsed = load_model_config(ROOT / 'registry/model.toml', path)
+        assert vars(parsed.h2_production) == case['document']['h2_production']
+    case['document']['h2_production']['scenario'] = 'steps_2030'
+    path.write_text(tomlkit.dumps(case['document']), encoding='utf-8')
+    with pytest.raises(ValueError, match='unsupported settings'):
+        load_model_config(ROOT / 'registry/model.toml', path)
+    values['plant_segments'] = '1'
+    with pytest.raises(ValueError, match='segments'):
+        recipe_from_form(values, template)
+    values['plant_form'] = 'linear'
+    assert len(list(model_cases(recipe_from_form(values, template)))) == 3
 
 
 def test_pipeline_forms_sweep_only_active_segment_counts():

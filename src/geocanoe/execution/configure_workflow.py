@@ -165,6 +165,12 @@ class GoldConfigurator:
         self.check(p, 'pipelines', 'Pipeline transport enabled')
         self.check(p, 'transmission', 'Electricity transmission enabled (costs unvalidated; default off)')
         self.field(p, 'disabled', 'Disabled transport technologies (comma-separated)')
+        p = section('[h2_production]')
+        self.field(p, 'plant_form', 'H2 plant CAPEX', ['linear', 'piecewise-linear', 'linear + piecewise-linear'])
+        self.field(p, 'plant_level', 'IEA 2025 installed cost', ['low', 'middle', 'high', 'low + middle', 'low + high', 'middle + high', 'low + middle + high'])
+        self.field(p, 'plant_shape', 'Equipment scale reference', ['ALK', 'PEM', 'ALK + PEM'])
+        self.field(p, 'plant_segments', 'H2 plant segments including origin')
+        self.field(p, 'plant_maximum_mw', 'Maximum plant size per region (MWe)')
         p = section('[pipeline_costs]')
         self.field(p, 'impedance', 'Pipeline impedance scope', ['none', 'eos_capex_only', 'all_km_dependent'])
         self.field(p, 'penalty_profile', 'Pipeline penalty profile', ['literature_screening_v1'])
@@ -207,11 +213,11 @@ class GoldConfigurator:
         table_frame.pack(fill='both', expand=True)
         table_frame.columnconfigure(0, weight=1)
         table_frame.rowconfigure(0, weight=1)
-        columns = ('scenario', 'share', 'policy', 'price', 'requirement', 'storage', 'cumulative', 'penalty_profile')
+        columns = ('scenario', 'plant', 'share', 'policy', 'price', 'requirement', 'storage', 'cumulative', 'penalty_profile')
         self.table = ttk.Treeview(table_frame, columns=columns, show='headings', height=8)
-        for key, title in zip(columns, ('Scenario', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t', 'Pipeline penalty profile')):
+        for key, title in zip(columns, ('Scenario', 'H2 plant investment', 'Synthetic minimum', 'Emissions policy', 'CAD2020/t', 'Storage requirement', 'Storage fraction', 'Cumulative t', 'Pipeline penalty profile')):
             self.table.heading(key, text=title)
-            self.table.column(key, width=140, minwidth=60)
+            self.table.column(key, width=350 if key == 'plant' else 140, minwidth=60)
         self.table.grid(row=0, column=0, sticky='nsew')
         scroll = ttk.Scrollbar(table_frame, orient='vertical', command=self.table.yview)
         self.table.configure(yscrollcommand=scroll.set)
@@ -364,7 +370,10 @@ class GoldConfigurator:
         raw = tomllib.loads(path.read_text(encoding='utf-8'))
         defaults = tomllib.loads((self.root / 'registry/model.toml').read_text(encoding='utf-8'))
         if 'model' in raw:
+            if 'h2_production.scenario' in raw.get('axes', {}):
+                raise ValueError('Remove the H2 production year axis. Silver uses IEA 2025 only.')
             validate_model_structure(raw['model'], defaults)
+            raw['model']['h2_production'] = {**defaults['h2_production'], **raw['model'].get('h2_production', {})}
             for required in ('matrix', 'batch'):
                 if not isinstance(raw.get(required), dict):
                     raise ValueError(f'Experiment recipe requires a [{required}] table.')
@@ -425,6 +434,10 @@ class GoldConfigurator:
                       transmission=model['transport_modes'].get('transmission_enabled', False),
                       disabled=', '.join(model['transport_modes']['disabled_technologies']),
                       fallback=numeric('emissions.fallback_gasoline_emission_factor'))
+        for field in ('form', 'level', 'shape'):
+            values['plant_' + field] = choice('h2_production.' + field)
+        for field in ('segments', 'maximum_mw'):
+            values['plant_' + field] = numeric('h2_production.' + field)
         values['penalty_profile'] = ' + '.join(
             axes.get('pipeline_costs.penalty_profile', [model['pipeline_costs'].get('penalty_profile', 'legacy_reference_v1')])
         )
@@ -493,6 +506,8 @@ class GoldConfigurator:
                   'penalty_profile': pipelines and any(
                       scope != 'none' for scope in str(self.variables['impedance'].get()).split(' + ')
                   )}
+        for field in ('shape', 'segments', 'maximum_mw'):
+            active['plant_' + field] = 'piecewise-linear' in self.variables['plant_form'].get()
         for key in ('capex', 'h2_fixed_om'):
             active[key + '_form'] = pipelines
             active[key + '_segments'] = pipelines and 'piecewise-linear' in self.variables[key + '_form'].get()
@@ -560,7 +575,11 @@ class GoldConfigurator:
         """Replace preview rows with case identities, percentages and policy values."""
         self.table.delete(*self.table.get_children())
         for case in cases:
-            self.table.insert('', 'end', values=(case['document']['scenario']['id'], f"{case['share'] * 100:g}%",
+            plant = case['document']['h2_production']
+            label = f"IEA 2025 / {plant['level']} / {plant['form']}"
+            if plant['form'] == 'piecewise-linear':
+                label += f" / {plant['shape']} / {plant['segments']} seg / {plant['maximum_mw']:g} MW"
+            self.table.insert('', 'end', values=(case['document']['scenario']['id'], label, f"{case['share'] * 100:g}%",
                               case['policy'], f"{case['price']:g}", case['storage_requirement'],
                               f"{case['storage_fraction'] * 100:g}%", f"{case['storage_cumulative']:g}",
                               case['document']['pipeline_costs'].get('penalty_profile', 'legacy_reference_v1')))
