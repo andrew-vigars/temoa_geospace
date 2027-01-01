@@ -1,5 +1,7 @@
 # Phase 9.1.2 — Methanol production evidence
 
+**Follow-up.** The [Phase 9.1.3 source trace](methanol-boundaries.md) identifies a published flowsheet matching the detailed V4 recipe. It includes distillation, takes H₂ at 50 bar and supplies heating internally. Preserve the three inputs together when reproducing that case.
+
 **Keep the original recipe as a comparison case.** Published H₂ ratios cluster close to theory. Electricity varies much more, and the sources cover different equipment. No source reviewed here closes every stream and utility for the GeoCANOE synthesis plant.
 
 ## Comparison per tonne of methanol

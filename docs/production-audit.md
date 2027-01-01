@@ -1,5 +1,7 @@
 # Phase 8.1–8.4 · Production costs and material balances
 
+**Methanol update.** [Phase 9.1.3](methanol-boundaries.md) identifies matching 2018 EUR equipment estimates and a separate synthesis scaling study. The historical workbook applies broader scaling assumptions than the equipment source.
+
 **Decision.** Keep the [provincial benchmark](benchmarks/pipeline-eos/index.md) as a historical software test. Its synthetic share and network sizes are unsuitable as engineering calibration targets. The priority is to reconcile the product definition and joint inputs before fitting costs. The existing TEMOA annual equations can reproduce the historical input quantities in isolation.
 
 This review uses GeoCANOE `4ce8564`, run `pipe-eos-nt-0001` (fingerprint `49ce81c6`), and the archived input and solved SQLite tables. No production equations, solver options, costs, policy defaults or databases were changed. All cost illustrations retain the original units unless identified as discounted model values.
