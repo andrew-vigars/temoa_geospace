@@ -1,5 +1,45 @@
 # Methanol accounting in TEMOA
 
+## Phase 9.1.6 — Integrated Gold and TEMOA validation
+
+**Result.** Both Gold exports contained the expected input shares and efficiencies at all 6,787 nodes. All 21 controlled solves with the installed TEMOA v4, EOS extension and HiGHS passed. One tonne of methanol requires **1.397 t captured CO₂, 0.192 t H₂ and 10.0054 MWh of electricity including electrolysis**. Metered electricity in this test ends at the [selected synthesis boundary](methanol-boundaries.md).
+
+### Annual balances
+
+| Methanol (t) | Captured CO₂ (t) | H₂ (t) | Electrolysis (MWh) | Synthesis (MWh) | Total wind generation (MWh) |
+|---:|---:|---:|---:|---:|---:|
+| 10,000 | 13,970 | 1,920 | 98,304 | 1,750 | 100,054 |
+| 100,000 | 139,700 | 19,200 | 983,040 | 17,500 | 1,000,540 |
+| 250,000 | 349,250 | 48,000 | 2,457,600 | 43,750 | 2,501,350 |
+
+Each case uses one representative year. The plant capacities in t/year equal the corresponding annual quantities at the minimum-cost solution. TEMOA sums the three methanol output contributions once. The 100,000 t case requires 19,200 t/year of electrolysis capacity, equivalent to 112.22 MW at 8,760 full-load hours. This is the basis for H₂ investment conversion. It differs from installed wind capacity, which depends on local resource factors.
+
+| H₂ supply to R14 at 100,000 t/year MeOH | H₂ capacity at R10 (t/year) | H₂ capacity at R14 (t/year) | Shared H₂ pipe (t/year) | R10 power (MWh) | R14 power (MWh) | Total wind (MW) |
+|---|---:|---:|---:|---:|---:|---:|
+| Local | 0 | 19,200 | 0 | 0 | 1,000,540 | 308.5007 |
+| Half imported | 9,600 | 9,600 | 9,600 | 491,520 | 509,020 | 311.9588 |
+| All imported | 19,200 | 0 | 19,200 | 983,040 | 17,500 | 315.4169 |
+
+Wind generation divided by 8,760 and the exported annual wind factor at each node reproduces the solved MW. R10 has a lower factor (0.36197) than R14 (0.37023), so moving electrolysis to R10 increases installed wind capacity while total electricity stays constant. Pipeline electricity is priced through transport costs and creates no additional electricity commodity demand. The optional delivery booster remains excluded.
+
+### Scope and reproduction
+
+The test used two temporary `prov-default` Gold builds with pipelines on, roads off, no emissions price, and either linear or piecewise-linear H₂ investment (fingerprints `7240ddd8` and `f5bc7ef3`). The available 30 km provincial grid was a test input only. No baseline resolution has been selected. Four offshore Newfoundland and Labrador facilities 283–355 km from the graph were excluded from these builds under the 60 km snap rule.
+
+The validator opens the supplied database read-only. For each solve it exports a temporary subset with the actual node and corridor coefficients, investment tables, wind factors and resource limits. Methanol becomes final demand to isolate it from gasoline production. The test restricts available routes and uses activity limits to force the mixed case while leaving capacities endogenous. It reads back `output_flow_in`, `output_flow_out` and `output_net_capacity` and checks the solved EOS capacities. Flow and capacity tolerances are 1e−7 relative and 1e−6 absolute.
+
+For a single-period Gold build with wind, base CO₂ capture, piecewise pipeline CAPEX and linear pipeline fixed O&M, choose adjacent source and sink regions with adequate wind, sink CO₂ and bidirectional H₂ pipeline eligibility. Supply the path in `$database`. Node IDs below belong to the test build. The script assumes no grid spacing.
+
+```powershell
+foreach ($tonnes in 10000, 100000, 250000) {
+    python scripts/validate_methanol_gold.py $database R10 R14 --demand $tonnes
+}
+```
+
+Each invocation runs local, fully imported and half-imported H₂. Both investment forms passed these nine cases. The piecewise H₂ build also passed three cases with R14 and R10 reversed at 10,000 t/year. TEMOA's standard pricing checks flagged methanol's absent linear costs and the reverse pipeline's absent fixed charge. The methanol EOS capacity matches production. Both directions report the same pipeline capacity, with one investment and fixed-cost owner. Do not sum the two directional capacities.
+
+These checks establish annual accounting for represented streams. They do not validate the historical methanol cost curve, a full national optimum, hourly operation, or physical water, purge gas and heat balances outside the encoded recipe.
+
 ## Phase 9.1.5 — Active Gold recipe
 
 Gold reads `registry/methanol_recipe.csv` once and uses it for both node efficiencies and annual input shares. It checks the three input identities, units and positive finite quantities. A duplicate `METOH_PLANT` definition in `generation_efficiency.csv` is rejected. The Gold fingerprint includes both files. Rebuild Gold to apply this change to an existing scenario.
