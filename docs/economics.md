@@ -30,13 +30,14 @@ Rates are CAD per unit of USD, EUR, GBP or AUD. CAD is the identity. Preserve th
 python -m geocanoe.acquisition.economics
 python -m geocanoe.preprocessing.economics
 python -m geocanoe.costs.pipelines.prepare
+python -m geocanoe.costs.production.prepare
 ```
 
 To import already downloaded originals with matching filenames and digests, the acquisition command also accepts `--source-dir`. For a future refresh choose a fresh raw directory, update the current Valet query end date, source window and registry coverage together, verify any revised payloads and update pins. Review changes to historical years. Bump controlled cost model versions before replacing prior publications. Refresh the affected Silver exports and verify each bundle. Do not edit single observations in the derived tables.
 
 ## Effect of the 2000–2025 refresh
 
-The previous FX snapshot matched CANOE and repeated its 2022 values in 2023 and 2024. These comparisons use the same engineering inputs and original CAD2020 target. Renewable values use 2030 Moderate ATB rows and the existing 30 km resource mix. Gasoline uses the 2050 EIA endpoint in USD2024.
+The previous FX snapshot matched CANOE and repeated its 2022 values in 2023 and 2024. These comparisons use the same engineering inputs and original CAD2020 target. Renewable values use 2030 Moderate ATB rows and the existing 30 km resource mix. Gasoline uses the 2050 EIA endpoint in USD2024. The new H₂ production costs had no prior Gold benchmark.
 
 | Cost, CAD2020 | Previous | Refreshed | Change |
 | --- | ---: | ---: | ---: |
@@ -50,7 +51,7 @@ The previous FX snapshot matched CANOE and repeated its 2022 values in 2023 and 
 | Wind T4 capital per MW | 1,850,331 | 2,041,932 | +10.35% |
 | Conventional gasoline per tonne | 957.54 | 1,071.54 | +11.90% |
 
-H₂ greenfield investment drops 4.39–4.91% across diameters. CAD2019 compression electricity is unchanged. Wind and solar fixed O&M follow the same percentage as capital. The CO₂ per-line amount remains deferred in Gold. USD2025 had no previous conversion. The comparison isolates the economic refresh and makes no claim about the optimal technology mix.
+H₂ greenfield investment drops 4.39–4.91% across diameters. CAD2019 compression electricity is unchanged. Wind and solar fixed O&M follow the same percentage as capital. The CO₂ per-line amount remains deferred in Gold. USD2025 had no previous conversion. Both IEA scenarios now use the same multiplier, 1.124060. The comparison isolates the economic refresh and makes no claim about the optimal technology mix.
 
 ## H2 workbook exception
 

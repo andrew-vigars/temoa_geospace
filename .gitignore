@@ -65,6 +65,8 @@ data_files/processed/
 # Rebuild local H2 and CO2 tables with python -m geocanoe.costs.pipelines.prepare
 /data_files/models/cost_models/transport/prepared/
 /data_files/models/cost_models/transport/reviews/
+/data_files/models/cost_models/production/prepared/
+/data_files/models/cost_models/production/reviews/
 
 # Keep the Silver pipeline-impedance contract while ignoring generated data.
 !data_files/processed/

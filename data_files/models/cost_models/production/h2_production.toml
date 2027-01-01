@@ -1,0 +1,51 @@
+model_version = "electrolysis_screening_v3"
+# All installed cases preserve source USD and apply the shared economic policy.
+reference_mw = 20
+minimum_positive_knot_mw = 1
+maximum_mw = 100
+segments = 7
+# Explicit grid for the pipeline-style linear comparison, independent of segments.
+design_mw = [1, 2, 5, 10, 20, 30, 40, 50, 75, 100]
+
+[iea]
+source = "https://www.iea.org/files/87b916e3-4dc8-422b-be82-f5ffebe543ff/GlobalHydrogenReview2026_AssumptionsAnnex.pdf#page=6"
+# Both columns use the same inferred price basis. The annex lists USD/kWe only.
+source_currency = "USD"
+price_year = 2025
+price_year_status = "inferred"
+price_year_evidence = "https://www.iea.org/data-and-statistics/charts/investment-in-electrolyser-and-ccus-projects-2021-2026"
+fixed_om_fraction = 0.03
+stack_hours = 50000
+# Only low and high are source values. Middle is an editable scenario.
+[iea.cases.base_2025]
+year = 2025
+lhv_efficiency = 0.63
+low = 1920
+middle = 2210
+high = 2500
+[iea.cases.steps_2030]
+year = 2030
+lhv_efficiency = 0.64
+low = 1440
+middle = 1655
+high = 1870
+
+[reksten]
+source = "https://doi.org/10.1016/j.ijhydene.2022.08.306"
+supplement_sha256 = "fea240129c74213d7bf2b6f32d0506ef376d674416a1586dd898867564c0050f"
+equipment_share_source = "https://observatory.clean-hydrogen.europa.eu/sites/default/files/2025-11/The%20European%20hydrogen%20market%20landscape_November%202025.pdf#page=81"
+# Shares proxy stack plus balance of plant divided by installed CAPEX.
+[reksten.shapes.ALK]
+k0 = 301.04
+k = 11603
+alpha = 0.649
+beta = -27.33
+equipment = 1016
+installed = 2310
+[reksten.shapes.PEM]
+k0 = 585.85
+k = 9458.2
+alpha = 0.622
+beta = -158.9
+equipment = 1210
+installed = 2503
