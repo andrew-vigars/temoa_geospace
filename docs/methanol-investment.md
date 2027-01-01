@@ -1,5 +1,7 @@
 # Phase 9.2.1 — Methanol equipment, investment and scale
 
+**Phase 9.2.2 update.** The [underlying reference review](methanol-scaling.md) traces Pratschner's exponent to a specific interval. The seven-segment result below measures numerical precision for a constant exponent. It does not validate the cost assumptions across plant sizes.
+
 **Use Nyári to define the plant and keep two capital scenarios for evaluation.** The V4 equipment schedule reproduces the paper exactly. The V4 chart measures an annual cost per tonne, so Gold needs a separate curve of total investment against capacity. Pratschner provides an alternative specifically for synthesis at a much smaller scale. This analysis leaves the production recipe, model prices and TEMOA unchanged.
 
 ## Reconstructing the reference plant
