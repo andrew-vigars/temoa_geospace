@@ -47,6 +47,13 @@ The first two rows sum to the third. These are reference states for Hess's law. 
 
 ### Independent check using combustion
 
+Heating value measures the heat released by complete combustion of a fuel when the products return to the reference temperature. The convention specifies what happens to the water formed during combustion.
+
+- **Higher heating value (HHV)** includes the heat recovered by condensing that water to liquid.
+- **Lower heating value (LHV)** excludes that heat because the water leaves as vapour.
+
+For liquid methanol at 25 °C the difference is 2.747 GJ/t of fuel. Both values describe the same fuel. Compare efficiencies using the same convention for both fuels. Neither value measures electricity consumed by the synthesis plant.
+
 On a higher heating value (HHV) basis, combustion produces liquid water. The three moles of H₂ supply 3 × 285.830 = 857.490 kJ. Methanol combustion releases 393.51 + 2 × 285.830 − 239.5 = 725.670 kJ/mol, consistent with the [measured 725.7 kJ/mol](https://webbook.nist.gov/cgi/cbook.cgi?ID=C67561&Mask=2). The difference reproduces the synthesis heat.
 
 **26.762 GJ of H₂ = 22.648 GJ of methanol + 4.114 GJ of heat** per tonne of methanol.
@@ -81,6 +88,8 @@ The [existing electrolyser](electrolyser-costs.md) uses 51.2 MWh/t H₂. Applyin
 The current annual split encoding consumes about one third of the intended recipe in the isolated [accounting test](production-audit.md). That discrepancy is separate from the roughly 1.7% engineering allowance. This reference calculation changes no coefficients.
 
 ### Questions for Phase 9.1.2
+
+See the [literature comparison](methanol-literature.md) for findings and unresolved boundaries.
 
 1. Do studies report fresh feeds per tonne of pure methanol, including purge composition and water output, or total circulating reactor flows?
 2. What feed pressures, compression stages, separation duties and auxiliary loads are included in the 0.175 MWh/t comparison?

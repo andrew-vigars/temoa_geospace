@@ -114,6 +114,7 @@ nav:
       - Production costs and material balances: production-audit.md
       - Electrolyser cost evidence: electrolyser-costs.md
       - Methanol mass and energy balances: methanol-balances.md
+      - Methanol literature comparison: methanol-literature.md
       - Existing natural-gas ROW: existing-ng-row-integration.md
       - Conventional fuel prices: canoe_fuel_silver.md
       - Synthetic gasoline scenarios: synthetic-gasoline-share.md
