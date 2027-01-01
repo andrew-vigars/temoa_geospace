@@ -67,8 +67,9 @@ binary variables. The objective was CAD 361,194,381,936.92 in discounted
 The 1,831 node balance checks passed, every reported positive EOS edge flow
 had capacity, and the discounted cost components reconciled to the objective.
 Injection was 139,356,785 t/year. Synthetic supply met all reported gasoline
-demand. Review the costs of hydrogen production and injection before using
-that share as an economic conclusion.
+demand. The [production audit](../../production-audit.md) identifies issues
+with absolute feedstock quantities and plant costs. Use this result as a
+software benchmark until those issues are resolved.
 
 | Technology | Built corridors | Corridors with reported flow | Largest installed t/year |
 |---|---:|---:|---:|
