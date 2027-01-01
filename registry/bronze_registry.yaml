@@ -17,7 +17,12 @@ datasets:
   - id: generation_efficiency
     path: registry/generation_efficiency.csv
     schema: generation_efficiency
-    description: "Generator efficiency table (raw)"
+    description: "Node efficiencies excluding recipe-derived methanol synthesis"
+
+  - id: methanol_recipe
+    path: registry/methanol_recipe.csv
+    schema: methanol_recipe
+    description: "Nyári et al. (2020), Table 6, DOI 10.1016/j.jcou.2020.101166. Inputs per tonne of methanol with hydrogen at 50 bar."
 
   - id: techs
     path: registry/techs.csv

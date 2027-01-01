@@ -1,6 +1,6 @@
 # Phase 8.1–8.4 · Production costs and material balances
 
-**Methanol update.** [Phase 9.1.3](methanol-boundaries.md) identifies matching 2018 EUR equipment estimates and a separate synthesis scaling study. The historical workbook applies broader scaling assumptions than the equipment source.
+**Methanol update.** [Phase 9.1.5](methanol-temoa-audit.md) supersedes the historical methanol encoding below. [Phase 9.1.3](methanol-boundaries.md) identifies matching 2018 EUR equipment estimates and a separate synthesis scaling study. The historical workbook applies broader scaling assumptions than the equipment source.
 
 **Decision.** Keep the [provincial benchmark](benchmarks/pipeline-eos/index.md) as a historical software test. Its synthetic share and network sizes are unsuitable as engineering calibration targets. The priority is to reconcile the product definition and joint inputs before fitting costs. The existing TEMOA annual equations can reproduce the historical input quantities in isolation.
 
@@ -151,7 +151,7 @@ The equal-weight test is a diagnostic, not a blanket rule for technologies with 
 python -m pytest -q -s tests/test_production_audit.py
 ```
 
-Use the project environment with Pyomo and HiGHS (`highspy`). Without the solver, the solve cases skip. Two checks refit the archived V4 chart caches. Four cases solve one unit of H₂, methanol, gasoline and the integrated chain twice using current inputs and temporary normalized coefficients. Three more cases use deliberately reversed synthetic and conventional prices. The 20% floor allows 100% synthetic when cheaper and gives 20% when conventional supply is cheaper. Removing the floor then permits 0%. The fixture calls the real Gold split and policy builders and installed TEMOA constraint functions. It supplies a single region, annual indices, unit source options and precomputed group membership. These are isolated linear programs, not a rerun of the national MIP. The historical assertions should be revisited alongside a future revision to the input data.
+Use the project environment with Pyomo and HiGHS (`highspy`). Without the solver, the solve cases skip. Two checks refit the archived V4 chart caches. The current tests solve H₂, methanol, coupled H₂ and methanol, gasoline and the full chain with Gold coefficients. A separate control normalizes gasoline only. Three more cases use deliberately reversed synthetic and conventional prices. The 20% floor allows 100% synthetic when cheaper and gives 20% when conventional supply is cheaper. Removing the floor then permits 0%. The fixture calls the real Gold split and policy builders and installed TEMOA constraint functions. It supplies a single region, annual indices, unit source options and precomputed group membership. These are isolated linear programs, not a rerun of the national MIP.
 
 ## Technology-specific evidence for the next phase
 

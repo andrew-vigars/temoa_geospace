@@ -1242,6 +1242,21 @@ def test_registry_rejects_invalid_commodity_definitions(problem):
         rebuild_static_supporting_tables(load_empty_temoa_v4_tables(), raw, 2025, 2050, 0, 0)
 
 
+def test_methanol_recipe_changes_gold_fingerprint(tmp_path, monkeypatch):
+    import geocanoe.schema.build as build
+
+    config = load_geospatial_build_config(
+        PROJECT_ROOT / "config/build_profiles/sample_build_profile.toml"
+    )
+    model = load_model_config(PROJECT_ROOT / "registry/model.toml")
+    recipe = tmp_path / "methanol_recipe.csv"
+    recipe.write_bytes(build.METHANOL_RECIPE_PATH.read_bytes())
+    monkeypatch.setattr(build, "METHANOL_RECIPE_PATH", recipe)
+    original = build_schema_fingerprint(config, model, "sample", implementation_digest="fixed")
+    recipe.write_text(recipe.read_text().replace("1.397", "1.400"))
+    assert build_schema_fingerprint(config, model, "sample", implementation_digest="fixed") != original
+
+
 def test_commodity_version_and_contents_change_fingerprint(tmp_path, monkeypatch):
     import geocanoe.schema.build as build
 

@@ -74,7 +74,7 @@ The combined standard enthalpy change is **+725.67 kJ/mol**, or **+6.291 MWh/t**
 
 The [Phase 8 audit](production-audit.md) traces the detailed V4 Methanol H14:H16 recipe and rounded summary to the registry. The figures below describe intended requirements per tonne of methanol, before TEMOA allocates output across inputs.
 
-| Quantity | Ideal synthesis | V4 detailed | Registry recipe |
+| Quantity | Ideal synthesis | V4 detailed | Historical registry |
 |---|---:|---:|---:|
 | CO₂ (t) | 1.37350 | 1.397 | 1.400 |
 | H₂ (t) | 0.18874 | 0.192 | 0.192 |
@@ -85,7 +85,7 @@ V4 feeds exceed stoichiometry by 1.71% for CO₂ and 1.73% for H₂. The detaile
 
 The [existing electrolyser](electrolyser-costs.md) uses 51.2 MWh/t H₂. Applying that engineering assumption to ideal H₂ demand gives 9.664 MWh/t methanol upstream. Applying it to the intended registry recipe and adding synthesis electricity gives **0.192 × 51.2 + 0.175 = 10.0054 MWh/t** before CO₂ supply, transport and other external utilities. Neither estimate is a thermodynamic minimum. Keep electrolysis electricity on H₂ production to avoid charging it twice.
 
-The current annual split encoding consumes about one third of the intended recipe in the isolated [accounting test](production-audit.md). That discrepancy is separate from the roughly 1.7% engineering allowance. This reference calculation changes no coefficients.
+The historical encoding consumed about one third of the intended recipe. [Phase 9.1.5](methanol-temoa-audit.md) corrected this and adopted the detailed V4 values for Gold.
 
 ### Questions for Phase 9.1.2
 

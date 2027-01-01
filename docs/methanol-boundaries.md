@@ -1,6 +1,6 @@
 # Phase 9.1.3 — Methanol energy and plant boundaries
 
-**Selected engineering default.** Use Nyári et al. (2020) as a complete recipe per tonne of reported methanol. Use **1.397 t CO₂, 0.192 t H₂ and 0.175 MWh electricity** at the study inlet conditions. Retain the IEA electricity value as a sensitivity. The [Phase 9.1.4 audit](methanol-temoa-audit.md) distinguishes this decision from the live registry and solved flows.
+**Selected engineering default.** Use Nyári et al. (2020) as a complete recipe per tonne of reported methanol. Use **1.397 t CO₂, 0.192 t H₂ and 0.175 MWh electricity** at the study inlet conditions. Retain the IEA electricity value as a sensitivity. The [Phase 9.1.5 reconciliation](methanol-temoa-audit.md) implements this default for Gold builds.
 
 Verified against the supplied publisher PDF `Methanol_CCU_TEA_v4modelmatch.pdf`, [DOI 10.1016/j.jcou.2020.101166](https://doi.org/10.1016/j.jcou.2020.101166). Page 4 specifies the feeds, Table 6 on p. 7 gives the performance data, pp. 7–8 describe heat recovery and Table A4 on p. 12 gives equipment costs. The linked repository copy below has an extra cover page. The paper supports the engineering inputs. Their historical transfer into CANOE is inferred from the matching values.
 
@@ -72,7 +72,7 @@ The distinction between buying energy through a monetary rate and drawing electr
 | CO₂ pipeline | [CO₂ design](co2-pipeline-engineering-model.md) excludes inlet compression and pumping. [Gold](pipeline-fixed-om-decision.md) applies the H₂ variable cost proxy to all four pipeline commodities. | A proxy charge cannot establish physical CO₂ compression. Verify conditioning upstream and pressure at delivery before including another full lift. |
 | Synthesis | `METOH_PLANT` has CO₂, H₂ and electricity inputs. No separate steam, cooling water, furnace fuel, heat export or pressure commodity. | Retain the internal heat balance for the reference design. Reassess feed compressor capital as well as power if changing pressure. |
 
-Code trace: `src/geocanoe/costs/pipelines/h2/engineering.py` prices station power. `src/geocanoe/schema/build.py` builds capture costs, annual input splits and `build_generalized_pipeline_opex_rows`. Pipeline variable costs follow actual flow and distance. The [Phase 8 audit](production-audit.md) documents why solved legacy synthesis input quantities are about one third of the intended recipe.
+Code trace: `src/geocanoe/costs/pipelines/h2/engineering.py` prices station power. `src/geocanoe/schema/build.py` builds capture costs, annual input splits and `build_generalized_pipeline_opex_rows`. Pipeline variable costs follow actual flow and distance. The [Phase 8 audit](production-audit.md) documents why solved legacy synthesis input quantities were about one third of the intended recipe.
 
 ### Comparable electricity cases
 

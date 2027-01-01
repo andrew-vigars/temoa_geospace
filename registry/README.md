@@ -80,6 +80,14 @@ elsewhere in the repository) are source inputs to the schema-building
 in `bronze_registry.yaml` synchronized with its file. Registry entries may
 also point to source inputs elsewhere in the repository.
 
+### Methanol synthesis
+
+`methanol_recipe.csv` holds the three required inputs per tonne of methanol
+from Nyári et al. (2020), Table 6. Gold derives both the `METOH_PLANT`
+efficiencies and annual input shares from these values. Keep this technology
+out of `generation_efficiency.csv` to avoid duplicate routes. See the
+[accounting audit](../docs/methanol-temoa-audit.md) for units and checks.
+
 ### Commodity table versions
 
 `commodities.csv` is the canonical active table, promoted from the tested v2

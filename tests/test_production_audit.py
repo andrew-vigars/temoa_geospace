@@ -1,6 +1,6 @@
-"""Phase 8 isolated production checks. No database or configuration edits.
+"""Isolated production checks. No database or configuration edits.
 
-Run with pytest -s. The normalized examples are accounting controls only.
+Run with pytest -s. Only the gasoline normalization is a temporary control.
 The installed TEMOA annual rules run on a one-region, one-vintage Pyomo fixture.
 """
 
@@ -16,7 +16,13 @@ import pyomo.environ as pyo
 import pytest
 from temoa.components import capacity, commodities, limits
 
-from geocanoe.schema.build import EOS_INVESTMENT_COST_PARAMETERS, rebuild_input_splits
+from geocanoe.schema.build import (
+    EOS_INVESTMENT_COST_PARAMETERS,
+    METHANOL_RECIPE_PATH,
+    load_methanol_recipe,
+    rebuild_input_splits,
+    rebuild_node_efficiency,
+)
 from geocanoe.schema.fuel_policy import (
     CONVENTIONAL_GROUP,
     rebuild_national_synthetic_share,
@@ -50,12 +56,42 @@ def test_archived_cost_fit_lineage(chart, plant):
     assert slope == pytest.approx(params["b"], abs=0.0001)
 
 
-def solve(plants, normalized=False, prices=None, share=0.2):
+def production_tables(regions):
+    sites = pd.DataFrame({"region": regions, "demand": 1.0})
+    db = {"efficiency": pd.DataFrame(columns=["region", "tech"]), "demand": sites}
+    registry = pd.read_csv(ROOT / "registry/generation_efficiency.csv")
+    recipe = load_methanol_recipe(METHANOL_RECIPE_PATH)
+    rebuild_node_efficiency(db, sites, registry, P, recipe)
+    rebuild_input_splits(db, sites, P, recipe)
+    return db
+
+
+def test_methanol_encoding_at_each_node():
+    db = production_tables(["R1", "R2"])
+    for name, column in [("efficiency", "efficiency"), ("limit_tech_input_split_annual", "proportion")]:
+        rows = db[name].loc[db[name].tech.eq(M)]
+        assert len(rows) == 6
+        for region in ["R1", "R2"]:
+            site = rows.loc[rows.region.eq(region)].set_index("input_comm", verify_integrity=True)
+            amounts = {"co2": 1.397, "h2": 0.192, "elc": 0.175}
+            expected = {i: 1 / (3 * a) if column == "efficiency" else a / 1.764
+                        for i, a in amounts.items()}
+            assert site[column].to_dict() == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("replacement", ["elc,t,0.175", "h2,t,0.175", "elc,MWh,0", "elc,MWh,inf", ""])
+def test_invalid_methanol_recipe(tmp_path, replacement):
+    path = tmp_path / "recipe.csv"
+    path.write_text(METHANOL_RECIPE_PATH.read_text().replace("elc,MWh,0.175", replacement))
+    with pytest.raises(ValueError):
+        load_methanol_recipe(path)
+
+
+def solve(plants, normalize_gasoline=False, prices=None, share=0.2):
     """Supply one unit of the final output, optionally allowing conventional supply."""
     model = pyo.ConcreteModel()
-    registry = pd.read_csv(ROOT / "registry/generation_efficiency.csv")
-    db = {"efficiency": registry}
-    rebuild_input_splits(db, pd.DataFrame({"region": [R]}), P)
+    db = production_tables([R])
+    registry = db["efficiency"]
     splits = db["limit_tech_input_split_annual"]
     techs = list(plants)
     if prices:
@@ -63,9 +99,7 @@ def solve(plants, normalized=False, prices=None, share=0.2):
     rows = registry[registry.tech.isin(techs)]
     routes = {}
     for t, group in rows.groupby("tech"):
-        # Test whether dividing each efficiency by the number of jointly
-        # required inputs reproduces the archived recipe at the given splits.
-        divisor = len(group) if normalized else 1
+        divisor = len(group) if normalize_gasoline and t == G else 1
         for row in group.itertuples():
             routes[t, row.input_comm] = (row.output_comm, row.efficiency / divisor)
     target = {H: "h2", M: "ch3oh", G: "gsl"}[plants[-1]]
@@ -168,41 +202,36 @@ def solve(plants, normalized=False, prices=None, share=0.2):
         pytest.skip("Install highspy to run the isolated production audit")
     pyo.assert_optimal_termination(solver.solve(model))
     if not prices and plants[-1] == M:
-        # One tonne of annual methanol demand occupies one unit of capacity
-        # even when the three output contributions understate upstream inputs.
+        # One tonne of annual methanol demand occupies one unit of capacity.
         assert pyo.value(model.v_capacity[R, P, M, P]) == pytest.approx(1.0)
         if H in plants:
-            expected_h2 = 0.192 if normalized else 0.192 / 3
-            assert pyo.value(model.v_capacity[R, P, H, P]) == pytest.approx(expected_h2)
+            assert pyo.value(model.v_capacity[R, P, H, P]) == pytest.approx(0.192)
     inputs = {i: pyo.value(flow("supply_" + i, "ethos")) for i in sorted(raw)}
     if prices:
         inputs["synthetic"] = pyo.value(flow("GSL_DEMAND", "gsl"))
-    print(plants, "normalized" if normalized else "registry", inputs)
+    print(plants, "gasoline control" if normalize_gasoline else "Gold", inputs)
     return inputs
 
 
 @pytest.mark.parametrize(
-    "plants,observed,recipe",
+    "plants,observed",
     [
-        ((H,), {"elc": 51.2}, {"elc": 51.2}),
-        (
-            (H, M),
-            {"co2": 1.4 / 3, "elc": (51.2 * 0.192 + 0.175) / 3},
-            {"co2": 1.4, "elc": 51.2 * 0.192 + 0.175},
-        ),
-        (
-            (M,),
-            {"co2": 1.4 / 3, "h2": 0.192 / 3, "elc": 0.175 / 3},
-            {"co2": 1.4, "h2": 0.192, "elc": 0.175},
-        ),
-        ((G,), {"ch3oh": 1.125, "h2": 0.0025}, {"ch3oh": 2.25, "h2": 0.005}),
-        ((H, M, G), {"co2": 0.525, "elc": 3.880025}, {"co2": 3.15, "elc": 22.76815}),
+        ((H,), {"elc": 51.2}),
+        ((H, M), {"co2": 1.397, "elc": 10.0054}),
+        ((M,), {"co2": 1.397, "h2": 0.192, "elc": 0.175}),
+        ((G,), {"ch3oh": 1.125, "h2": 0.0025}),
+        ((H, M, G), {"co2": 1.571625, "elc": 11.384075}),
     ],
 )
-def test_annual_accounting(plants, observed, recipe):
-    # Historical diagnostic values are not calibration targets for future revisions.
+def test_annual_accounting(plants, observed):
     assert solve(plants) == pytest.approx(observed, rel=1e-6)
-    assert solve(plants, normalized=True) == pytest.approx(recipe, rel=1e-6)
+
+
+def test_gasoline_normalization_control():
+    assert solve((G,), normalize_gasoline=True) == pytest.approx({"ch3oh": 2.25, "h2": 0.005})
+    assert solve((H, M, G), normalize_gasoline=True) == pytest.approx(
+        {"co2": 3.14325, "elc": 22.76815}
+    )
 
 
 @pytest.mark.parametrize(

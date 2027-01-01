@@ -12,7 +12,7 @@ The [theoretical balance](methanol-balances.md) uses pure liquid methanol. The s
 |---|---:|---:|---:|---:|---:|
 | Ideal reaction | 1.37350 | 0.188742 | 0% | Undetermined | 9.664 for H₂ alone |
 | CANOE V4 detailed | 1.397 | 0.192 | 1.73% | 0.175 | 10.0054 |
-| CANOE summary and intended registry | 1.400 | 0.192 | 1.73% | 0.175 | 10.0054 |
+| CANOE summary and historical registry | 1.400 | 0.192 | 1.73% | 0.175 | 10.0054 |
 | Zhang et al. (2025), Table 4 | 1.460 | 0.191 | 1.20% | 0.320 | 10.0992 |
 | Mu et al. (2026), Table 2 | — | 0.18940 | 0.35% | — | 9.697 for H₂ alone |
 | IEA (2026), p. 8 | — | 0.190 | 0.67% | 1.111 | 10.8391 |
@@ -21,7 +21,7 @@ The last column is a GeoCANOE calculation using the [current electrolyser](elect
 
 ### CANOE workbook and registry
 
-In the archived V4 gasoline workbook, Methanol H14:H16 contains 1.397, 0.192 and 0.175. Sheet1 H42 already prints the same recipe with 1.4 for CO₂. The difference is consistent with rounding to one decimal place, equivalent to **3 kg CO₂/t methanol** or 0.215% of the detailed feed. Treat these as one historical case. The registry reciprocals reproduce the summary. The [annual output allocation issue](production-audit.md) affects solved consumption independently of rounding.
+In the archived V4 gasoline workbook, Methanol H14:H16 contains 1.397, 0.192 and 0.175. Sheet1 H42 already prints the same recipe with 1.4 for CO₂. The difference is consistent with rounding to one decimal place, equivalent to **3 kg CO₂/t methanol** or 0.215% of the detailed feed. Treat these as one historical case. The previous registry reciprocals reproduced the summary. [Phase 9.1.5](methanol-temoa-audit.md) uses the detailed V4 values. The [annual output allocation issue](production-audit.md) affects solved consumption independently of rounding.
 
 ## What each source supports
 

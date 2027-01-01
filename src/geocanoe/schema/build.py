@@ -35,6 +35,7 @@ Processed model inputs:
 Technology inputs:
     registry/transport_techs.csv
     registry/generation_efficiency.csv
+    registry/methanol_recipe.csv
     registry/techs.csv
     registry/commodities.csv (selected by registry/bronze_registry.yaml)
 
@@ -130,6 +131,7 @@ CO2_SOURCE_PATH = PROCESSED_EMISSIONS_DIR / "co2_large_facilities_2024_clean.gpk
 GRAPH_SNAP_AUDIT_DIR = DATA_FILES / "processed" / "emissions" / "graph_snap_audits"
 TRANSPORT_TECHS_PATH = REGISTRY_DIR / "transport_techs.csv"
 GEN_EFFICIENCIES_PATH = REGISTRY_DIR / "generation_efficiency.csv"
+METHANOL_RECIPE_PATH = REGISTRY_DIR / "methanol_recipe.csv"
 TECHNOLOGIES_PATH = REGISTRY_DIR / "techs.csv"
 _commodities_path = Registry().resolve_path("commodities")
 if _commodities_path is None:
@@ -377,6 +379,8 @@ class LoadedInputs:
         Raw transport technology parameter table.
     gen_efficiencies_raw : pd.DataFrame
         Raw node technology efficiency table.
+    methanol_recipe : dict[str, float]
+        Joint input quantities per tonne of methanol in model commodity units.
     technologies_raw : pd.DataFrame
         Raw technology definition table.
     commodities_raw : pd.DataFrame
@@ -399,6 +403,7 @@ class LoadedInputs:
     co2_raw: gpd.GeoDataFrame
     transport_techs_raw: pd.DataFrame
     gen_efficiencies_raw: pd.DataFrame
+    methanol_recipe: dict[str, float]
     technologies_raw: pd.DataFrame
     commodities_raw: pd.DataFrame
     h2_eos_template: pd.DataFrame
@@ -983,6 +988,8 @@ def build_schema_fingerprint(
         "conventional_gasoline_inputs": conventional_gasoline_identity,
         "h2_production_inputs": h2_production_identity,
         "h2_production": asdict(model_config.h2_production),
+        "methanol_recipe_sha256": hashlib.sha256(METHANOL_RECIPE_PATH.read_bytes()).hexdigest(),
+        "generation_efficiency_sha256": hashlib.sha256(GEN_EFFICIENCIES_PATH.read_bytes()).hexdigest(),
         "commodities": {
             "path": str(COMMODITIES_PATH.relative_to(PROJECT_ROOT)),
             "sha256": hashlib.sha256(COMMODITIES_PATH.read_bytes()).hexdigest(),
@@ -1107,6 +1114,7 @@ def validate_required_paths(config: ResolvedSchemaConfig) -> None:
         "co2_source": CO2_SOURCE_PATH,
         "transport_techs": TRANSPORT_TECHS_PATH,
         "generation_efficiency": GEN_EFFICIENCIES_PATH,
+        "methanol_recipe": METHANOL_RECIPE_PATH,
         "techs": TECHNOLOGIES_PATH,
         "commodities": COMMODITIES_PATH,
         "model_config": config.model_config_path,
@@ -1803,6 +1811,7 @@ def load_inputs(config: ResolvedSchemaConfig) -> LoadedInputs:
         co2_raw=gpd.read_file(CO2_SOURCE_PATH),
         transport_techs_raw=pd.read_csv(TRANSPORT_TECHS_PATH),
         gen_efficiencies_raw=pd.read_csv(GEN_EFFICIENCIES_PATH),
+        methanol_recipe=load_methanol_recipe(METHANOL_RECIPE_PATH),
         technologies_raw=pd.read_csv(TECHNOLOGIES_PATH),
         commodities_raw=pd.read_csv(COMMODITIES_PATH),
         h2_eos_template=pd.read_csv(resolve_h2_eos_template_path()),
@@ -3688,10 +3697,22 @@ def build_input_split(
     return pd.concat(rows, ignore_index=True)
 
 
+def load_methanol_recipe(path: Path) -> dict[str, float]:
+    """Read Nyári Table 6 in annual model units, without an H2 delivery booster."""
+    table = pd.read_csv(path).set_index("input_comm", verify_integrity=True)
+    if table["unit"].to_dict() != {"co2": "t", "h2": "t", "elc": "MWh"}:
+        raise ValueError("Methanol requires exactly co2 (t), h2 (t) and elc (MWh).")
+    recipe = table["quantity_per_t_ch3oh"].astype(float).to_dict()
+    if not all(math.isfinite(a) and a > 0 for a in recipe.values()):
+        raise ValueError("Methanol input requirements must be finite and positive.")
+    return recipe
+
+
 def rebuild_input_splits(
     db_encoded: dict[str, pd.DataFrame],
     site_attributes: pd.DataFrame,
     model_period: int,
+    methanol_recipe: dict[str, float],
 ) -> None:
     """Rebuild annual input-split constraints for node production technologies.
 
@@ -3710,6 +3731,8 @@ def rebuild_input_splits(
     site_attributes : pd.DataFrame
         Node-level snapped site attributes containing the selected graph-node
         ``region`` values.
+    methanol_recipe : dict[str, float]
+        Joint input amounts used to derive the annual shares.
 
     Returns
     -------
@@ -3725,11 +3748,13 @@ def rebuild_input_splits(
         model_period,
     )
 
+    # TEMOA sums numeric input quantities, including both tonnes and MWh.
+    total = sum(methanol_recipe.values())
     metoh_input_split = build_input_split(
         node_regions,
         "METOH_PLANT",
-        ["co2", "h2", "elc"],
-        [0.79230333899, 0.10865874363, 0.09903791737],
+        list(methanol_recipe),
+        [a / total for a in methanol_recipe.values()],
         model_period,
     )
 
@@ -3749,6 +3774,7 @@ def rebuild_node_efficiency(
     site_attributes: pd.DataFrame,
     gen_efficiencies_raw: pd.DataFrame,
     model_period: int,
+    methanol_recipe: dict[str, float],
 ) -> None:
     """Rebuild node-level efficiency rows on the selected graph regions.
 
@@ -3777,6 +3803,8 @@ def rebuild_node_efficiency(
         regions and demand values.
     gen_efficiencies_raw : pd.DataFrame
         Raw generation and node-technology efficiency assumptions.
+    methanol_recipe : dict[str, float]
+        Joint input amounts used to derive the synthesis efficiencies.
 
     Returns
     -------
@@ -3788,9 +3816,17 @@ def rebuild_node_efficiency(
         If ``GSL_DEMAND`` coverage does not match encoded demand regions or if
         edge-region efficiency rows remain after the node-level rebuild.
     """
+    if gen_efficiencies_raw["tech"].eq("METOH_PLANT").any():
+        raise ValueError("Define METOH_PLANT only in methanol_recipe.csv.")
+    # TEMOA adds the output contributions. Allocate equal portions of one
+    # tonne to the required inputs, each consuming its full recipe quantity.
+    contribution = 1.0 / len(methanol_recipe)
+    methanol = pd.DataFrame([
+        dict(tech="METOH_PLANT", input_comm=i, output_comm="ch3oh", efficiency=contribution / a)
+        for i, a in methanol_recipe.items()
+    ])
     efficiency_rows = []
-
-    for row in gen_efficiencies_raw.itertuples(index=False):
+    for row in pd.concat([gen_efficiencies_raw, methanol]).itertuples(index=False):
         if row.tech in GASOLINE_DEMAND_RESTRICTED_TECHS:
             regions = site_attributes.loc[
                 site_attributes["demand"] > 0,
@@ -6366,6 +6402,7 @@ def run_schema_build(
         snapped.site_attributes,
         inputs.gen_efficiencies_raw,
         config.model_start_year,
+        inputs.methanol_recipe,
     )
     rebuild_storage_efficiency(
         db_encoded,
@@ -6456,6 +6493,7 @@ def run_schema_build(
         db_encoded,
         snapped.site_attributes,
         config.model_start_year,
+        inputs.methanol_recipe,
     )
 
     from geocanoe.schema.fuel_policy import rebuild_national_synthetic_share
