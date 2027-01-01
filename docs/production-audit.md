@@ -74,6 +74,8 @@ Repository workbook paths below are relative to `data_files/old_files/`. They ar
 
 ### The gasoline denominator needs a decision
 
+**[Phase 10.1.1 update](gasoline-process-lineage.md).** The five streams match Ruokonen et al.'s MTO–MOGD simulation. The paper distinguishes three liquid fuels from fuel gas and LPG. The historical Gold coefficients below still use the combined slate.
+
 V4 Methanol H14:H16 specifies 1.397 t CO₂, 0.192 t H₂ and 0.175 MWh per tonne. The summary rounds CO₂ to 1.4. Gasoline D11:D21 and I17:I18 divide by the combined gasoline, diesel, kerosene, fuel gas and LPG output. The sum is 1,328.2 mass units, of which gasoline is 224 (16.86%). The detailed ratios are 3,000/1,328.2 = 2.25870 and 7.36/1,328.2 = 0.005541. Sheet1 uses 2.25 and 0.005. Gasoline J17 and E28 also contain inconsistent labels. The formulas and chart denominator matter more than those labels.
 
 Decide whether the reference process is a dedicated methanol-to-gasoline plant, a liquid product blend or a multi-product plant. In the last case, establish saleable outputs, internal fuel use, displacement and any credits explicitly. Do not send all products to gasoline demand or simply divide all costs by the gasoline fraction without accounting for the coproducts.
