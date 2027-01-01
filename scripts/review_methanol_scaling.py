@@ -11,7 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from geocanoe.costs.production.methanol import candidates
+from geocanoe.costs.production.methanol import REFERENCE, candidates, nyari_schemme_fci
 from geocanoe.costs.economics import model_conversion
 
 # Schemme (2020), Tables A-60 and A-62. Each capacity column is rounded
@@ -41,6 +41,17 @@ def review():
     print("t/year, Schemme M CAD2020, Pratschner M CAD2020, same-anchor error")
     for q, f, a in zip(TPY, FCI, anchored, strict=True):
         print(f"{q:.0f}  {f * factor:.3f}  {pratschner(q) / 1e6:.3f}  {a / f - 1:+.2%}")
+
+
+def review_hybrid():
+    """Compare the tentative Nyári level with Schemme's original estimates."""
+    q = np.unique(np.r_[10_000, 100_000, 250_000, TPY, 1_000_000, REFERENCE])
+    print("t/year, Nyári with Schemme scaling (M CAD2020), CAD per annual tonne")
+    for capacity, cost in zip(q, nyari_schemme_fci(q), strict=True):
+        print(f"{capacity:.0f}  {cost/1e6:.3f}  {cost/capacity:.2f}")
+    source = FCI * 1e6 * model_conversion("EUR", 2017)["multiplier"]
+    premium = nyari_schemme_fci(TPY) / source - 1
+    print(f"Premium over Schemme FCI: {premium.min():.2%} to {premium.max():.2%}")
 
 
 def historical_mix(database):
@@ -123,6 +134,7 @@ if __name__ == "__main__":
     parser.add_argument("--historical", type=Path)
     args = parser.parse_args()
     review()
+    review_hybrid()
     if args.historical:
         historical_mix(args.historical)
     plot()

@@ -13,8 +13,27 @@ from geocanoe.costs.production.methanol import (
     PEC,
     REFERENCE,
     candidates,
+    nyari_schemme_fci,
     v4_schedule,
 )
+
+
+def test_nyari_schemme_reference_and_interval_scaling():
+    q = np.array([0, 10_000, 78_840, 316_236, 474_792, 698_172, 1_000_000, REFERENCE])
+    cost = nyari_schemme_fci(q)
+    assert cost[0] == 0
+    assert cost[-1] == pytest.approx(408.126581e6)
+    assert cost[-2] == pytest.approx(224.845e6, rel=1e-5)
+    np.testing.assert_allclose(
+        np.diff(np.log(cost[1:])) / np.diff(np.log(q[1:])),
+        [0.691, 0.691, 0.800, 0.991, 0.991, 0.991],
+    )
+    for boundary in (316_236, 474_792):
+        nearby = nyari_schemme_fci(boundary + np.array([-0.001, 0, 0.001]))
+        np.testing.assert_allclose(nearby, nearby[1], rtol=1e-8)
+    for invalid in (-1, np.nan, REFERENCE + 1):
+        with pytest.raises(ValueError):
+            nyari_schemme_fci(invalid)
 
 
 def test_nyari_reference_and_v4_live_cells():

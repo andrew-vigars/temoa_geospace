@@ -1,4 +1,37 @@
-# Phase 9.2.2 — Where does the 0.80 exponent apply?
+# Methanol investment scaling
+
+## Phase 9.2.3 — Tentative Nyári reference with Schemme scaling
+
+**Carry one hybrid curve forward for screening.** Keep the [Nyári plant and its fixed capital](methanol-investment.md) at 1,825,000 t/year. Use Schemme's ratios between sizes. This preserves Nyári's equipment scope without adding a second installation factor. The curve is continuous and remains outside Gold.
+
+| Decision | Treatment |
+|---|---|
+| Investment basis | Nyári Table A4 and Eqs. 14 and 17 give €60.49 million × 6.32 / 1.47 = €260.066 million FCI in 2018. The project conversion gives **CAD 408.127 million in 2020 prices**. |
+| Capital boundary | Use FCI for both studies. Nyári's broader project CAPEX is 1.47 times FCI. Schemme adds 15% working capital to FCI. Applying either uplift to the hybrid would change the selected scope. |
+| Process boundary | Retain Nyári's synthesis, compression, heat recovery and purification, including H₂ delivered at 50 bar. Schemme models an 80-bar reactor. Transfer only the scale response, with no automatic pressure adjustment, capture or electrolyser investment. |
+| Annualization | Use nameplate tonnes per year at 8,760 hours. Exclude financing and annual O&M. No Canadian construction location adjustment was inferred from currency conversion. |
+
+Starting at Nyári's reference, move down to 474,792 t/year using d = 0.991, then to 316,236 using d = 0.800, then to smaller capacities using d = 0.691. At each step multiply the preceding investment by the capacity ratio raised to d. Carry the resulting investment into the next interval to avoid jumps.
+
+| Nameplate t/year | FCI, million CAD 2020 | CAD 2020 per t/year |
+|---:|---:|---:|
+| 10,000 | 7.14 | 713.83 |
+| 78,840 | 29.73 | 377.14 |
+| 100,000 | 35.04 | 350.43 |
+| 250,000 | 66.00 | 264.02 |
+| 316,236 | 77.64 | 245.52 |
+| 474,792 | 107.47 | 226.36 |
+| 698,172 | 157.49 | 225.57 |
+| 1,000,000 | 224.85 | 224.85 |
+| 1,825,000 | 408.13 | 223.63 |
+
+**What remains uncertain.** Schemme's largest costed plant is 698,172 t/year. Continuing 0.991 up to Nyári's reference spans a factor of 2.61 in capacity and affects every smaller estimate. Continuing 0.691 below 78,840 t/year is also extrapolation. The 10,000–1,000,000 range remains an experiment. The Nyári reference does not raise Gold's existing capacity ceiling.
+
+At Schemme's five sizes the hybrid is 16.94–17.30% above Schemme's own FCI after currency conversion. The nearly constant difference follows from borrowing the same scaling shape. It provides no independent validation or justification for a further 17% markup. At 100,000 t/year the V4 0.60 assumption would give CAD 71.46 million at the same reference, versus CAD 35.04 million here.
+
+Run `python scripts/review_methanol_scaling.py` to reproduce the comparison. Tests check the reference, zero cost at zero capacity, continuity and exponents. No segment count has been selected for this curve.
+
+## Phase 9.2.2 — Where does the 0.80 exponent apply?
 
 **Keep Pratschner's constant 0.80 curve as a sensitivity.** Its cited engineering study supports 0.80 between roughly 316,000 and 475,000 t/year. Across the wider 10,000–1,000,000 t/year experiment, first test a curve that retains the source's changes in scale economies. Treat investment level and scaling as separate choices.
 

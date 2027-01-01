@@ -80,6 +80,27 @@ class Investment:
         return float(np.max(1 - (m * q + b) / self(q)))
 
 
+def nyari_schemme_fci(q):
+    """Exploratory synthesis FCI in CAD 2020, with q in nameplate t/year.
+
+    Schemme Tables A-60/A-62 cover 78,840–698,172 t/year. Extend the
+    outer exponents to the screening limits and the Nyári reference only.
+    This continuous cost function is independent of the Gold encoder.
+    """
+    q = np.asarray(q, dtype=float)
+    if not np.all(np.isfinite(q) & (q >= 0) & (q <= REFERENCE)):
+        raise ValueError("Expected capacity between zero and the Nyári reference")
+    lower, upper = 316_236, 474_792
+    reference_cad = FCI * model_conversion("EUR", 2018)["multiplier"]
+    # Each band starts at the cost reached by the preceding band going down.
+    return (
+        reference_cad
+        * (np.maximum(q, upper) / REFERENCE) ** 0.991
+        * (np.clip(q, lower, upper) / upper) ** 0.800
+        * (np.minimum(q, lower) / lower) ** 0.691
+    )
+
+
 def candidates():
     """Compare FCI on a common hourly nameplate basis, without site adjustments."""
     nyari = FCI * model_conversion("EUR", 2018)["multiplier"]
