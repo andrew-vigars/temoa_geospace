@@ -89,6 +89,8 @@ The high case increases combined electricity by 9.36% at fixed H₂. Using the I
 
 ## A path to piecewise-linear investment
 
+[Phase 9.2.1](methanol-investment.md) reconstructs V4 and compares both candidates at matched hourly output. The Pratschner equation below uses the paper's 8,000-hour convention.
+
 Fixed recipes are linear in throughput. Plant investment can independently exhibit economies of scale. The IEA's USD 220 per annual tonne gives a linear comparison but supplies no plant size for calibrating a nonlinear curve.
 
 **Preferred candidate for Phase 9.2.** [Pratschner et al. (2023)](https://repositum.tuwien.at/handle/20.500.12708/188902), [Tables 3, 5 and A3 in the reproduced article](https://repositum.tuwien.at/bitstream/20.500.12708/197558/1/Pratschner%20Simon%20-%202024%20-%20Holistic%20evaluation%20of%20power-to-liquid%20processes...pdf#page=153), separate synthesis fixed capital from capture, electrolysis, grid and biomass equipment. Table A3 normalizes five literature estimates to 30.2 MW of methanol output. The range is EUR 13.8–24.4 million in 2022 prices. Table 3 uses EUR 18.3 million at 30.2 MW and EUR 31.8 million at 60.4 MW with an assumed synthesis exponent of 0.80. Table 5 gives 43,663 t/year at 8,000 hours for the smaller case.
