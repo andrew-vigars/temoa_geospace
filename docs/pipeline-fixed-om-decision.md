@@ -73,7 +73,7 @@ profile remain separate.
 ## CO₂
 
 McCoy and Rubin Table 2 assigns 3,250 USD 2004 per installed km-year
-(5,295.84 CAD 2020). Silver stores this as an annual line cost. Multiplying
+(5,591.67 CAD 2020). Silver stores this as an annual line cost. Multiplying
 that number by capacity or charging every candidate edge would change the
 model. Capture compression, injection and intermediate pumping are outside
 this dataset. Their energy costs remain unassigned here.

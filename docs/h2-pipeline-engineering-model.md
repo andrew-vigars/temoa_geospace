@@ -73,7 +73,7 @@ boundaries, station costs and design O&M.
 Native pipeline costs are retained in 2009 USD and compressor costs in 2019 CAD.
 The production profile uses `shared_policy` from `geocanoe.costs.economics`,
 as does the CO₂ study. USD 2009 pipe costs use source-year FX and the
-Canadian GDP index ratio 104.3/87.6 (combined multiplier 1.431439).
+Canadian GDP index ratio 104.3/87.6 (combined multiplier 1.359683).
 CAD 2019 compressor, labour and power costs use 104.3/103.2 (1.010659).
 Silver verifies both economic bases against the prepared manifest.
 The separate `h2_pipeline_workbook.toml` validation profile preserves the
@@ -89,7 +89,7 @@ ROW cost can also be retained. `recalculate_fixed_opex = true` explicitly enable
 recalculation of CAPEX-dependent pipeline OPEX if that scenario is wanted later.
 
 For inner diameters 8, 20 and 32 inches, eliminating ROW reduces combined
-pipeline/compressor CAPEX by approximately 19.60%, 11.40% and 7.80%, respectively.
+pipeline/compressor CAPEX by approximately 19.58%, 11.35% and 7.75%, respectively.
 This produces a diameter-dependent curve rather than a universal discount.
 An additional 0.7 discount is not applied to this variant.
 

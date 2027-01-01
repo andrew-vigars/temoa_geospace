@@ -36,7 +36,7 @@ from geocanoe.acquisition.era5_renewables import (
 )
 from geocanoe.config import load_geospatial_build_config
 from geocanoe.geospatial.basemaps import basemap_key
-from geocanoe.costs.economics import conversion_basis
+from geocanoe.costs.economics import model_conversion
 from geocanoe.paths import find_project_root
 from geocanoe.preprocessing.renewables_capacity import capacity_bounds
 from geocanoe.preprocessing.wind_options import (
@@ -535,7 +535,7 @@ def gold_tables(annual, crosswalk, costs, settings, output):
         source = tomllib.loads(path.read_text())
         if (source["source_currency"], source["source_year"]) != ("USD", 2023):
             raise ValueError("Currency source must match ATB 2025 USD2023.")
-        currency = conversion_basis(
+        currency = model_conversion(
             source["source_currency"],
             source["source_year"],
             source.get("source_scale", 1.0),

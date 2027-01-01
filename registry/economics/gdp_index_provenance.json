@@ -1,9 +1,9 @@
 {
-  "written_utc": "2026-10-23T16:29:58.533761+00:00",
+  "written_utc": "2027-01-01T01:46:49.231002+00:00",
   "source": "https://www150.statcan.gc.ca/n1/tbl/csv/36100223-eng.zip",
   "table": "36-10-0223-01",
-  "archive_sha256": "c0df3ea6f48cfd9b6f5bca9034076ae1d45300ebcc0e3ee19959b15d7e640ec2",
-  "subset_sha256": "c0540ec21253ce420382eb4dc733434a5b39407625564e44dd9e18cfeab973ea",
+  "archive_sha256": "b480b9bbb6d5a8c15a644bf8bc22cb67e20c6e12a3b2301b54a14fc378e6333e",
+  "subset_sha256": "d1db74234d0a796e5bbbc22b28304c996d675b8852900b9b624033a98321a372",
   "selectors": {
     "GEO": "Canada",
     "Index": "Implicit price indexes",
@@ -12,12 +12,12 @@
   },
   "years": [
     2000,
-    2024
+    2025
   ],
   "bronze": {
-    "manifest": "data_files\\raw\\economics\\2026-10-23\\canada_gdp_manifest.json",
-    "manifest_sha256": "b5eaf5bdc4a1b7d6e0f62f06a6529e1c60924dd4f68c7f292866a4926180a57d",
-    "source_sha256": "c0df3ea6f48cfd9b6f5bca9034076ae1d45300ebcc0e3ee19959b15d7e640ec2"
+    "manifest": "data_files\\raw\\economics\\statcan-2026-11-05_boc-2025\\canada_gdp_manifest.json",
+    "manifest_sha256": "47c9d92d56a5877c51dcefb074163a9bb48457e84625623480bb93937e5697a1",
+    "source_sha256": "b480b9bbb6d5a8c15a644bf8bc22cb67e20c6e12a3b2301b54a14fc378e6333e"
   },
-  "config_sha256": "35d0129b12913ea18e24bda454e33b0d6babd9dd41ed679b253c18a7590b1b47"
+  "config_sha256": "878fe68bba823f98fcdbfef94d001c339543ab5c660eb2be5b6a5fb3743559a1"
 }

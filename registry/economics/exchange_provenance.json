@@ -1,13 +1,52 @@
 {
-  "written_utc": "2026-10-23T16:29:58.533761+00:00",
-  "source": "registry/economics/currency_exchange.csv",
-  "sha256": "7f3efb877bdffa2f3612ef0bffefb15e40bc3b7dc6d26437c1047e7c61009967",
+  "written_utc": "2027-01-01T01:46:49.233002+00:00",
+  "source": "Bank of Canada annual averages",
+  "series": {
+    "boc_legacy": {
+      "id": "boc_legacy",
+      "kind": "boc_annual",
+      "url": "https://www.bankofcanada.ca/valet/observations/group/LEGACY_ANNUAL_RATES/csv",
+      "filename": "legacy.csv",
+      "sha256": "a3fe77fc570e711f04de3c761312c9dad1e00f592146ae7df33b012895614ecb",
+      "first_year": 2000,
+      "last_year": 2016,
+      "series": {
+        "USD": "IEXA0101",
+        "EUR": "EUROCAA01",
+        "GBP": "IEXA1201",
+        "AUD": "IEXA1601"
+      }
+    },
+    "boc_current": {
+      "id": "boc_current",
+      "kind": "boc_annual",
+      "url": "https://www.bankofcanada.ca/valet/observations/group/FX_RATES_ANNUAL/csv?start_date=2017-01-01&end_date=2025-12-31",
+      "filename": "boc.csv",
+      "sha256": "d0292638237d594530730becc56833c38177142f29443e162a6717b9ddb6362f",
+      "first_year": 2017,
+      "last_year": 2025,
+      "series": {
+        "USD": "FXAUSDCAD",
+        "EUR": "FXAEURCAD",
+        "GBP": "FXAGBPCAD",
+        "AUD": "FXAAUDCAD"
+      }
+    }
+  },
+  "sha256": "26f1c6ceee04939b478c08e7cd0528d4d78a22f6ea9808ccd313d3018b183d39",
   "checksum_mode": "text_lf",
   "bronze": {
-    "manifest": "data_files\\raw\\economics\\2026-10-23\\exchange_manifest.json",
-    "manifest_sha256": "dd9136bcc3f5dca604899dd8ce720233a12585ae44b7521c48fe57b27ae145b7",
-    "source_sha256": "7f3efb877bdffa2f3612ef0bffefb15e40bc3b7dc6d26437c1047e7c61009967"
+    "boc_legacy": {
+      "manifest": "data_files\\raw\\economics\\statcan-2026-11-05_boc-2025\\boc_legacy_manifest.json",
+      "manifest_sha256": "29be214426913af5483b0d7bbca57b0037f14dd25f4aed23b3ca7a32322dfb5a",
+      "source_sha256": "a3fe77fc570e711f04de3c761312c9dad1e00f592146ae7df33b012895614ecb"
+    },
+    "boc_current": {
+      "manifest": "data_files\\raw\\economics\\statcan-2026-11-05_boc-2025\\boc_current_manifest.json",
+      "manifest_sha256": "673bd0ea145f176488ad53d0e39945283d3d60fad9e964692af003c6bce9c089",
+      "source_sha256": "d0292638237d594530730becc56833c38177142f29443e162a6717b9ddb6362f"
+    }
   },
-  "notes": "CANOE snapshot; market FX provenance unverified; 2023\u20132024 repeat 2022.",
+  "notes": "Legacy annual averages through 2016 (USD noon), current series from 2017.",
   "convention": "CAD per source currency, indexed by source price year"
 }

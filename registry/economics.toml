@@ -8,7 +8,7 @@ index_provenance = "registry/economics/gdp_index_provenance.json"
 exchange_path = "registry/economics/currency_exchange.csv"
 exchange_provenance = "registry/economics/exchange_provenance.json"
 first_year = 2000
-last_year = 2024
+last_year = 2025
 
 [sources.h2_pipeline_workbook]
 currency = "CAD"

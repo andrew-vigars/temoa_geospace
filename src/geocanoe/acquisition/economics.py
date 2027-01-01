@@ -35,6 +35,29 @@ def load_settings(config_path=None):
     return root, path, tomllib.loads(path.read_text(encoding="utf-8"))
 
 
+def annual_rates(path, source):
+    """Select published annual observations after the Bank of Canada Valet preamble."""
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        rows = csv.reader(stream)
+        header = next((row for row in rows if row and row[0] == "date"), [])
+        series = source["series"]
+        if set(series) != {"USD", "EUR", "GBP", "AUD"} or not set(series.values()) <= set(header):
+            raise ValueError("Missing Bank of Canada annual series")
+        years = set(range(source["first_year"], source["last_year"] + 1))
+        result = []
+        for row in rows:
+            if not row:
+                continue
+            year = int(row[0][:4])
+            if year in years:
+                values = dict(zip(header, row, strict=True))
+                result.append({"Year": year, "CAD": 1,
+                               **{code: float(values[key]) for code, key in series.items()}})
+    if len(result) != len(years) or {r["Year"] for r in result} != years:
+        raise ValueError("Incomplete or duplicate Bank of Canada annual observations")
+    return result
+
+
 def validate_source(path, source):
     """Check pinned bytes and basic structure, preserving the entire payload."""
     if configured_sha256(path, source) != source["sha256"]:
@@ -46,6 +69,9 @@ def validate_source(path, source):
             with archive.open(source["member"]) as stream:
                 columns = next(csv.reader(io.TextIOWrapper(stream, encoding="utf-8-sig")))
         required = {"REF_DATE", "VALUE", *source["selectors"]}
+    elif source["kind"] == "boc_annual":
+        annual_rates(path, source)
+        return
     elif source["kind"] == "exchange_csv":
         with path.open(encoding="utf-8-sig", newline="") as stream:
             columns = next(csv.reader(stream))
@@ -56,7 +82,7 @@ def validate_source(path, source):
         raise ValueError("Economic source columns do not match configuration")
 
 
-def acquire_economics(config_path=None):
+def acquire_economics(config_path=None, *, source_dir=None):
     """Download or copy configured sources; verified caches require no network."""
     root, config_path, settings = load_settings(config_path)
     raw = root / settings["raw_dir"]
@@ -83,7 +109,9 @@ def acquire_economics(config_path=None):
                 validate_source(path, source)
                 continue
             staged = path.with_suffix(path.suffix + ".download")
-            if "local_path" in source:
+            if source_dir is not None:
+                shutil.copyfile(Path(source_dir) / name, staged)
+            elif "local_path" in source:
                 shutil.copyfile(root / source["local_path"], staged)
             else:
                 with requests.get(source["url"], stream=True, timeout=60) as response:
@@ -105,8 +133,9 @@ def acquire_economics(config_path=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path)
+    parser.add_argument("--source-dir", type=Path, help="Import pinned original downloads offline")
     args = parser.parse_args()
-    print(acquire_economics(args.config))
+    print(acquire_economics(args.config, source_dir=args.source_dir))
 
 
 if __name__ == "__main__":

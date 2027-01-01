@@ -88,7 +88,7 @@ city-level specification. Economic production may exceed the minimum.
 Each Gold database gets a `.gasoline_prices.csv` regional audit. Its manifest
 records the audit checksum, Silver evidence, covered provinces, demand nodes,
 annual demand and national policy bounds. The current common proxy is
-957.54035071 CAD2020/t gasoline; embedded US taxes and the Silver HHV/regional
+1,071.53521349 CAD2020/t gasoline; embedded US taxes and the Silver HHV/regional
 proxy assumptions remain explicit. See `docs/canoe_fuel_silver.md`.
 
 The first integrated national 20% build is

@@ -147,7 +147,7 @@ def test_shared_economics_and_bundle(tmp_path):
     assert eos.capacity_upper.equals(reduced_eos.capacity_upper)
     assert (reduced_eos.cost_upper_per_km < eos.cost_upper_per_km).all()
     om = pd.read_csv(silver / "co2_pipeline_fixed_om.csv")
-    assert om.fixed_om_cad2020_per_year_per_km.iloc[0] == pytest.approx(5295.84)
+    assert om.fixed_om_cad2020_per_year_per_km.iloc[0] == pytest.approx(3250 * 1.30152024 * 104.3 / 78.9)
     manifest = json.loads((folder / "manifest.json").read_text())
     for name, digest in manifest["files"].items():
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest
@@ -155,7 +155,7 @@ def test_shared_economics_and_bundle(tmp_path):
     reduced = pd.read_csv(folder / "no_row_capex_components.csv")
     assert len(green) == 588
     fx = conversion_basis("USD", 2004)["multiplier"]
-    assert fx == pytest.approx(1.232662 * 104.3 / 78.9)
+    assert fx == pytest.approx(1.30152024 * 104.3 / 78.9)
     np.testing.assert_allclose(
         green.capex_usd2004 * fx / green.length_km, green.capex_cad2020_per_km
     )

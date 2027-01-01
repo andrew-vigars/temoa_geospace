@@ -7,13 +7,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from geocanoe.costs.economics import model_conversion
 from geocanoe.costs.pipelines import prepared
 from geocanoe.costs.pipelines.h2 import engineering as h2
 from .engineering import (
     SECONDS,
     Segment,
     calculate_costs,
-    conversion_basis,
     default_config_path,
     load_config,
 )
@@ -247,7 +247,7 @@ def prepare_controlled_tables(path: Path):
             h2.workbook_config_path().read_bytes()
         ).hexdigest(),
         economics=[
-            conversion_basis(*pair)
+            model_conversion(*pair)
             for pair in [("USD", 2004), ("USD", 2009), ("CAD", 2019)]
         ],
         reproduction=reproduction(cfg),

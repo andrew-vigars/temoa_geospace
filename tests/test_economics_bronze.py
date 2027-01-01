@@ -1,6 +1,7 @@
 """Bronze immutability and offline economic table preparation."""
 
 import hashlib
+import tomllib
 import io
 import zipfile
 
@@ -32,11 +33,24 @@ def economic_project(tmp_path, monkeypatch):
         archive.writestr("36100223.csv", frame.to_csv(index=False))
     payload = buffer.getvalue()
     config = tmp_path / "config/economics/sources.toml"
-    config.write_text(config.read_text().replace(
-        "c0df3ea6f48cfd9b6f5bca9034076ae1d45300ebcc0e3ee19959b15d7e640ec2",
-        hashlib.sha256(payload).hexdigest(),
-    ))
+    settings = tomllib.loads(config.read_text())
+    fx = pd.read_csv(root / "registry/economics/currency_exchange.csv")
+    downloads = {}
+    text = config.read_text()
+    for spec in settings["sources"]:
+        body = payload
+        if spec["kind"] == "boc_annual":
+            rows = fx[fx.Year.between(spec["first_year"], spec["last_year"])].copy()
+            rows["date"] = rows.Year.astype(str) + "-01-01"
+            columns = ["date", *spec["series"]]
+            body = ("Valet metadata\n" + rows[columns].rename(columns=spec["series"]).to_csv(index=False)).encode()
+        downloads[spec["url"]] = body
+        text = text.replace(spec["sha256"], hashlib.sha256(body).hexdigest())
+    config.write_text(text)
     class Response:
+        def __init__(self, url):
+            self.payload = downloads[url]
+
         def __enter__(self):
             return self
 
@@ -47,10 +61,10 @@ def economic_project(tmp_path, monkeypatch):
             pass
 
         def iter_content(self, size):
-            yield payload
+            yield self.payload
 
     monkeypatch.setattr(bronze, "find_project_root", lambda: tmp_path)
-    monkeypatch.setattr(bronze.requests, "get", lambda *a, **k: Response())
+    monkeypatch.setattr(bronze.requests, "get", lambda url, **k: Response(url))
     return tmp_path
 
 
@@ -62,15 +76,16 @@ def test_bronze_cache_is_offline_and_preparation_preserves_index_values(economic
         pytest.fail("Verified economic cache must not access network")
     monkeypatch.setattr(bronze.requests, "get", no_network)
     assert bronze.acquire_economics() == raw
+    original = pd.read_csv(root / "registry/economics/currency_exchange.csv")
     index, exchange = prepare_economics()
     assert index.read_bytes() == before
-    assert exchange.read_bytes() == (raw / "currency_exchange.csv").read_bytes()
+    pd.testing.assert_frame_equal(pd.read_csv(exchange), original)
     bronze.validate_source(raw / "36100223-eng.zip", bronze.load_settings()[2]["sources"][0])
 
 
 def test_bronze_rejects_tampering(economic_project):
     raw = bronze.acquire_economics()
-    (raw / "currency_exchange.csv").write_text("corrupted")
+    (raw / "boc.csv").write_text("corrupted")
     with pytest.raises(ValueError, match="mismatch"):
         bronze.acquire_economics()
     with pytest.raises(ValueError, match="mismatch"):

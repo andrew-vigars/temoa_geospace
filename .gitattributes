@@ -1,4 +1,8 @@
 # Preserve bytes of checksum-addressed controlled model inputs across platforms.
+config/economics/sources.toml text eol=lf
+registry/economics.toml text eol=lf
+registry/economics/canada_gdp_implicit_price_index.csv text eol=crlf
+registry/economics/currency_exchange.csv text eol=lf
 data_files/models/cost_models/transport/h2_pipeline.toml -text
 data_files/models/cost_models/transport/h2_pipeline_workbook.toml -text
 data_files/models/cost_models/transport/co2_pipeline.toml -text

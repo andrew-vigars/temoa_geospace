@@ -183,12 +183,9 @@ def load_config(path: Path | None = None) -> dict:
 
 def _shared_basis() -> dict:
     """Bind native pipeline and compressor costs to the controlled economic sources."""
-    from geocanoe.costs.economics import conversion_basis
+    from geocanoe.costs.economics import model_conversion
 
-    sources = {"pipe": conversion_basis("USD", 2009), "compressor": conversion_basis("CAD", 2019)}
-    for source in sources.values():
-        if source["target_currency"] != "CAD2020" or source["basis"]["target_scale"] != 1:
-            raise ValueError("The current pipeline output contract requires CAD2020 dollars")
+    sources = {"pipe": model_conversion("USD", 2009), "compressor": model_conversion("CAD", 2019)}
     return sources
 
 

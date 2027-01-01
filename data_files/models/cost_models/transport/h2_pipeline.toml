@@ -1,5 +1,5 @@
 schema_version = 1
-model_version = "transition_accelerator_transmission_v4"
+model_version = "transition_accelerator_transmission_v5"
 default_variant = "greenfield"
 reference_workbook = "data_files/models/cost_models/transport/master_files/h2_pipeline_costs_master_v2.xlsx"
 reference_sha256 = "d7e68e060272b9e8642192306d9d416b7018a318ad23733ddc22d80ada15b63b"

@@ -76,8 +76,8 @@ that series as gross energy, are explicit model assumptions. They are not a
 verified blend-composition match. The energy-price column remains available
 independently of the mass HHV assumption.
 
-Current result: **20.90699456 CAD2020/GJ** (numerically MCAD2020/PJ) and
-**957.54035071 CAD2020/t gasoline**. There is no million-dollar or period-length
+Current result: **23.39596536 CAD2020/GJ** (numerically MCAD2020/PJ) and
+**1,071.53521349 CAD2020/t gasoline**. There is no million-dollar or period-length
 factor in the per-tonne price. This is a 2050 endpoint price for the whole
 representative period, not a 25-year average.
 

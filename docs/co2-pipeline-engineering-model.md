@@ -82,7 +82,7 @@ At 5 Mt/year, 100 km and 13.79 to 10.3 MPa, required ID is 0.38138 m
 (published 0.38 m). NPS 16 gives 0.38852 m (published about 0.39 m),
 10.628 MPa delivery and 5.248 Mt/year limiting flow. The levelized denominator
 is the requested 5 Mt/year. Total investment is USD 36.402 million in 2004
-prices or CAD 59.316 million in 2020 prices.
+prices or CAD 62.630 million in 2020 prices.
 
 | USD 2004 per tonne | Calculated | Table 3 |
 |---|---:|---:|
@@ -107,13 +107,13 @@ and flows to test using each row's reference length for every segment.
 
 | km | NPS | CAD/km | CAD/t | Max Mt/year | Mean absolute error | Worst absolute error |
 |---:|---:|---:|---:|---:|---:|---:|
-| 25 | 12 | 557,654 | 0.445 | 53.99 | 6.4% | 20.7% |
-| 30 | 12 | 541,784 | 0.519 | 49.27 | 6.4% | 26.1% |
-| 50 | 14 | 579,612 | 0.922 | 38.12 | 6.1% | 19.8% |
-| 100 | 16 | 593,160 | 1.885 | 26.89 | 5.3% | 19.4% |
-| 150 | 18 | 626,498 | 2.978 | 21.92 | 5.8% | 24.7% |
-| 250 | 20 | 645,019 | 5.102 | 16.93 | 5.7% | 19.1% |
-| 500 | 22 | 642,140 | 10.162 | 11.91 | 8.3% | 26.1% |
+| 25 | 12 | 588,806 | 0.470 | 53.99 | 6.4% | 20.7% |
+| 30 | 12 | 572,049 | 0.548 | 49.27 | 6.4% | 26.1% |
+| 50 | 14 | 611,990 | 0.974 | 38.12 | 6.1% | 19.8% |
+| 100 | 16 | 626,295 | 1.991 | 26.89 | 5.3% | 19.4% |
+| 150 | 18 | 661,495 | 3.144 | 21.92 | 5.8% | 24.7% |
+| 250 | 20 | 681,051 | 5.387 | 16.93 | 5.7% | 19.1% |
+| 500 | 22 | 678,011 | 10.729 | 11.91 | 8.3% | 26.1% |
 
 The signed error is 100 × (reference CAD/km divided by actual CAD/km − 1)
 at the same flow and pressure pair, using discrete sizing. Means weight
@@ -136,12 +136,12 @@ Inlet pressure affects upstream compression, which is outside this study.
 
 | Case | Inlet / minimum MPa | NPS | CAD/km | NPS 30 Mt/year |
 |---|---|---:|---:|---:|
-| A | 12 / 10.3 | 20 | 739,657 | 18.65 |
-| B | 13.79 / 10.3 | 16 | 593,160 | 26.89 |
-| C | 15 / 10.3 | 16 | 593,160 | 31.29 |
-| D | 13.79 / 9 | 16 | 593,160 | 31.31 |
-| E | 15 / 9 | 16 | 593,160 | 35.11 |
-| F | 15 / 12 | 18 | 665,992 | 25.15 |
+| A | 12 / 10.3 | 20 | 780,975 | 18.65 |
+| B | 13.79 / 10.3 | 16 | 626,295 | 26.89 |
+| C | 15 / 10.3 | 16 | 626,295 | 31.29 |
+| D | 13.79 / 9 | 16 | 626,295 | 31.31 |
+| E | 15 / 9 | 16 | 626,295 | 35.11 |
+| F | 15 / 12 | 18 | 703,195 | 25.15 |
 
 The power fit CAD/km = a × (Mt/year)^b gives b = 0.383–0.392 over
 42 cases. Maximum absolute error at the discrete capacity limits is 4.52%
@@ -157,15 +157,14 @@ and multiply by the Canadian GDP implicit price index ratio.
 
 | Source | Shared conversion to CAD 2020 | H₂ workbook mode |
 |---|---:|---:|
-| CO₂ USD 2004 | 1.232662 × 104.3 / 78.9 = 1.629489 | No 2004 basis |
-| H₂ USD 2009 pipe | 1.431439 | 1.581921 |
+| CO₂ USD 2004 | 1.30152024 × 104.3 / 78.9 = 1.720514 | No 2004 basis |
+| H₂ USD 2009 pipe | 1.359683 | 1.581921 |
 | H₂ CAD 2019 compressor | 1.010659 | 1.016457 |
 
 The active H₂ profile uses the shared policy. The comparison evaluates the current
 production profile and the separate Excel validation profile. Differences
 include both engineering assumptions and currency conversions.
-The registry flags market FX provenance as unverified. The shared conversion
-is internally consistent with the controlled sources, not independent FX validation.
+The shared conversion uses Bank of Canada annual averages and the Canadian GDP implicit price index.
 
 At 250 km with size label 16, CO₂ uses NPS 16 (388.5 mm ID) and H₂ uses
 406.4 mm ID. H₂ uses 7 to 2.8 MPa. Capacities are 3.298 Mt CO₂/year
@@ -174,22 +173,22 @@ service or a commodity conversion factor.
 
 | Real CAD/km | CO₂ shared | H₂ shared | H₂ validation workbook |
 |---|---:|---:|---:|
-| Material | 100,278 | 192,491 | 210,256 |
-| Construction labour | 250,781 | 697,887 | 763,665 |
-| ROW | 58,185 | 210,282 | 231,660 |
-| Miscellaneous | 108,183 | 405,964 | 444,516 |
-| Installed | 517,427 | 1,506,624 | 1,650,097 |
-| Additional indirect | 0 | 602,650 | 660,039 |
+| Material | 105,880 | 182,842 | 210,256 |
+| Construction labour | 264,790 | 662,903 | 763,665 |
+| ROW | 61,435 | 199,741 | 231,660 |
+| Miscellaneous | 114,226 | 385,614 | 444,516 |
+| Installed | 546,331 | 1,431,100 | 1,650,097 |
+| Additional indirect | 0 | 572,440 | 660,039 |
 | Compression | Excluded | 108,178 | 100,558 |
-| Total in scope | 517,427 | 2,217,453 | 2,410,694 |
+| Total in scope | 546,331 | 2,111,718 | 2,410,694 |
 
 H₂ applies a 1.1 multiplier to material, labour and miscellaneous costs
 and adds 40% indirect capital. CO₂ miscellaneous already includes engineering,
 contingencies and overhead. Across common size labels 8–30 at 250 km,
 log-log installed cost slopes against each commodity's capacity are 0.399 for
-CO₂ and 0.354 for H₂ (0.386 with H₂ indirect and compressor capital).
+CO₂ and 0.354 for H₂ (0.387 with H₂ indirect and compressor capital).
 H₂'s capacity-dependent O&M and compression energy cannot represent the
-flat CO₂ O&M of CAD 5,296/km/year without a separate modelling decision.
+flat CO₂ O&M of CAD 5,592/km/year without a separate modelling decision.
 
 ## Silver baseline and remaining Gold decision
 

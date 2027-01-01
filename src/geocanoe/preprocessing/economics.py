@@ -3,13 +3,12 @@
 import argparse
 import json
 from pathlib import Path
-import shutil
 import tomllib
 import zipfile
 
 import pandas as pd
 
-from geocanoe.acquisition.economics import load_settings, validate_source
+from geocanoe.acquisition.economics import annual_rates, load_settings, validate_source
 from geocanoe.acquisition.era5_renewables import manifest, sha256
 
 
@@ -21,7 +20,7 @@ def prepare_economics(config_path=None):
     sources = {source["id"]: source for source in settings["sources"]}
     verified = {}
     records = {}
-    for key in ("canada_gdp", "exchange"):
+    for key in sources:
         source = sources[key]
         path = root / settings["raw_dir"] / source["filename"]
         record_path = path.parent / f"{key}_manifest.json"
@@ -44,7 +43,10 @@ def prepare_economics(config_path=None):
         raise ValueError("GDP selection must contain exactly one observation per year")
     if frame.VALUE.isna().any() or not (frame.VALUE > 0).all():
         raise ValueError("Missing or invalid GDP observations")
-    exchange = pd.read_csv(verified["exchange"], encoding="utf-8-sig")
+    fx_sources = {k: s for k, s in sources.items() if s["kind"] == "boc_annual"}
+    exchange = pd.DataFrame([
+        row for key, spec in fx_sources.items() for row in annual_rates(verified[key], spec)
+    ]).sort_values("Year")
     if len(exchange) != len(expected) or set(exchange.Year) != expected:
         raise ValueError("Exchange years do not match economic policy")
     rates = exchange.drop(columns="Year")
@@ -56,10 +58,10 @@ def prepare_economics(config_path=None):
     index_path.parent.mkdir(parents=True, exist_ok=True)
     frame.sort_values("REF_DATE")[["REF_DATE", "VALUE", "VECTOR", "UOM", "STATUS"]].rename(
         columns={"REF_DATE": "year", "VALUE": "index"}
-    ).to_csv(index_path, index=False)
+    ).to_csv(index_path, index=False, lineterminator="\r\n")
     exchange_path = root / policy["exchange_path"]
     exchange_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(verified["exchange"], exchange_path)
+    exchange.to_csv(exchange_path, index=False, lineterminator="\n")
     manifest(root / policy["index_provenance"], {
         "source": source.get("url", source.get("local_path")), "table": source["table"],
         "archive_sha256": sha256(verified["canada_gdp"]),
@@ -68,9 +70,10 @@ def prepare_economics(config_path=None):
         "bronze": records["canada_gdp"], "config_sha256": sha256(config_path),
     })
     manifest(root / policy["exchange_provenance"], {
-        "source": sources["exchange"].get("url", sources["exchange"].get("local_path")),
-        "sha256": sha256(exchange_path), "bronze": records["exchange"],
-        "notes": sources["exchange"].get("notes", ""),
+        "source": "Bank of Canada annual averages", "series": fx_sources,
+        "sha256": sha256(exchange_path), "checksum_mode": "text_lf",
+        "bronze": {k: records[k] for k in fx_sources},
+        "notes": "Legacy annual averages through 2016 (USD noon), current series from 2017.",
         "convention": "CAD per source currency, indexed by source price year",
     })
     return index_path, exchange_path

@@ -90,7 +90,7 @@ edges); `H2_TRUCK`, `CO2_TRUCK`, `METOH_TRUCK`, `GSL_TRUCK` (road-enabled edges)
 |---|---|---|
 | `ELC_GEN` variable cost | `CostVariable`, per node | Node mean LCOE (units written "M$/MWh") |
 | `CO2_CAP` variable cost | `CostVariable`, per node | 50 ("M$/t") |
-| `GSL_BACKUP` variable cost | `CostVariable`, demand nodes | Validated Silver province-period price, CAD2020/t gasoline (current common proxy 957.54) |
+| `GSL_BACKUP` variable cost | `CostVariable`, demand nodes | Validated Silver province-period price, CAD2020/t gasoline (current common proxy 1,071.54) |
 | `ELC_GEN`, `CO2_CAP` investment | `CostInvest`, per node | Fixed 1,000 each |
 | `GSL_PLANT`, `METOH_PLANT`, `ELC_TRANS` investment | `cost_invest_eos`, analytic curves | Marginal cost per unit capacity `a · q^b` (b < 0, a learning/scale curve), so cumulative cost is `a/(b+1) · q^(b+1)` at each breakpoint |
 | Pipeline investment | `cost_invest` or `cost_invest_eos` | McCoy CO₂ and Transition Accelerator H₂, with H₂ proxies for liquid fuels. One charge per shared corridor. |

@@ -126,6 +126,15 @@ def conversion_basis(source_currency, source_year, source_scale=1.0, *, config=N
     }
 
 
+def model_conversion(*args, **kwargs):
+    """Apply the registry target and fail closed for incompatible model schemas."""
+    result = conversion_basis(*args, **kwargs)
+    # Existing cost columns and Gold unit contracts explicitly name CAD2020.
+    if result["target_currency"] != "CAD2020" or result["basis"]["target_scale"] != 1:
+        raise ValueError("Current model cost schemas require unscaled CAD2020")
+    return result
+
+
 def validate_preconverted_source(source, currency, year, *, config=None):
     """Verify that an already-normalized source keeps its declared currency/year.
 
@@ -140,7 +149,9 @@ def validate_preconverted_source(source, currency, year, *, config=None):
         path = root / path
     policy = tomllib.loads(path.read_text(encoding="utf-8"))
     basis = policy["sources"][source]
-    if not basis["already_converted"] or (currency, year) != (
+    if (currency, year, basis["scale"]) != (
+        policy["target_currency"], policy["target_year"], policy["target_scale"]
+    ) or not basis["already_converted"] or (currency, year) != (
         basis["currency"], basis["price_year"]
     ):
         raise ValueError("Preconverted source cannot be relabelled; upstream costs are already CAD2020")

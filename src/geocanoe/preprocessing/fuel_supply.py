@@ -15,7 +15,7 @@ import pandas as pd
 
 from geocanoe.acquisition.era5_renewables import manifest, sha256
 from geocanoe.acquisition.fuel_supply import validate_bronze
-from geocanoe.costs.economics import conversion_basis
+from geocanoe.costs.economics import model_conversion
 from geocanoe.paths import find_project_root
 
 
@@ -104,10 +104,8 @@ def prepare_inputs(config_path=None, root=None):
     if (properties['heating_value_basis'] != 'HHV' or properties['energy_basis_policy'] !=
             'assume_eia_gross_energy_and_common_gasoline_hhv'):
         raise ValueError('Gasoline mass conversion requires the declared HHV assumption')
-    basis = conversion_basis(settings['source_currency'], settings['source_price_year'],
+    basis = model_conversion(settings['source_currency'], settings['source_price_year'],
                              config=root / settings['economic_config'])
-    if basis['target_currency'] != 'CAD2020' or basis['basis']['target_scale'] != 1.0:
-        raise ValueError('Fuel Silver target must be CAD2020 dollars, not millions')
     selected = raw.loc[raw.seriesId.eq(settings['series_id']) &
                        raw.unit.eq(settings['source_units'])].copy()
     if selected.empty or not selected.seriesName.eq(settings['series_name']).all():

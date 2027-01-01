@@ -314,8 +314,8 @@ availability does not represent storage dispatch or hourly adequacy.
 
 `registry/renewables/currency_basis.toml` declares native ATB USD2023.
 The shared `registry/economics.toml` converts currency first using the source-year CAD/USD exchange entry, then rebases using Canada's GDP implicit price index from
-Statistics Canada table 36-10-0223-01: `USD2023 * 1.225042 * 104.3/123.2`.
-Exports use CAD2020 dollars, not millions. Index observations for 2000–2024,
+Statistics Canada table 36-10-0223-01: `USD2023 * 1.3497 * 104.3/123.0`.
+Exports use CAD2020 dollars, not millions. Index observations for 2000–2025,
 selectors, source checksum and exchange-table provenance are versioned in the registry.
 See `docs/economics.md` for scope and the preconverted H2 workbook exception.
 Existing immutable runs retain their original CPI conversion until explicitly

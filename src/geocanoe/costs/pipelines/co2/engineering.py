@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from geocanoe.costs.economics import conversion_basis
+from geocanoe.costs.economics import model_conversion
 from geocanoe.paths import find_project_root
 
 SECONDS = 365 * 86400
@@ -194,9 +194,7 @@ def calculate_costs(cfg, km, inlet, outlet):
     """Return all discrete hydraulic limits and costs for one experiment."""
     p = cfg["pipeline"]
     segment = Segment.create(p, km, inlet, outlet)
-    conversion = conversion_basis("USD", 2004)
-    if conversion["target_currency"] != "CAD2020":
-        raise ValueError("CAD2020 required")
+    conversion = model_conversion("USD", 2004)
     fx = conversion["multiplier"]
     om = cfg["economics"]["annual_om_usd2004_per_km"]
     rows = []
